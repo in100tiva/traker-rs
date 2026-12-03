@@ -6,11 +6,16 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(__dirname, "./frontend/src"),
     },
   },
-  optimizeDeps: {
-    exclude: ["@electric-sql/pglite"],
+  server: {
+    proxy: {
+      "/api": "http://127.0.0.1:8000",
+      "/u": "http://127.0.0.1:8000",
+      "/health": "http://127.0.0.1:8000",
+      "/up": "http://127.0.0.1:8000",
+    },
   },
   build: {
     rollupOptions: {

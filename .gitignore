@@ -1,6 +1,7 @@
 node_modules
 dist
 dist-ssr
+target
 *.local
 
 # Editor
@@ -21,11 +22,16 @@ pnpm-debug.log*
 .env.local
 .env.*.local
 
-# Drizzle
-/drizzle
+# Generated SPA build synced into public/ and resources/views/
+public/assets/
+resources/views/app.html
 
-# PGlite
-pgdata/
+# Local storage & SQLite databases
+storage/app/*.sqlite*
+storage/app/*.db*
+storage/logs/*
+!storage/app/.gitignore
+!storage/logs/.gitignore
 
 # TS build info
 *.tsbuildinfo
