@@ -18,34 +18,24 @@ import {
   retentionStats,
 } from "@/lib/analytics";
 import { listFlags, variantFor, type FlagId } from "@/lib/feature-flags";
-import type { DbBundle } from "@/db/client";
 import {
-  getRecentXp,
-  getSetting,
-  getXpTotal,
+  getGamification,
+  getSettings,
   listEvents,
-  setSetting,
-} from "@/db/queries";
+  updateSetting,
+} from "@/api/client";
+import { readSettingFromMap } from "@/lib/aggregations";
+import type { XpLog } from "@/types/domain";
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  bundle: DbBundle | null;
 }
 
 interface EventLite {
   type: string;
   payload: unknown;
   createdAt: Date | string;
-}
-
-interface XpRow {
-  id: string;
-  amount: number;
-  kind: string;
-  createdAt: Date | string;
-  habitId: string | null;
-  payload: unknown;
 }
 
 const FLAG_LABELS: Record<FlagId, string> = {
@@ -69,9 +59,9 @@ const FLAG_LABELS: Record<FlagId, string> = {
  *  - Recent XP log
  *  - Feature flags variant + override toggle
  */
-export function AdminDashboard({ open, onOpenChange, bundle }: Props) {
+export function AdminDashboard({ open, onOpenChange }: Props) {
   const [events, setEvents] = useState<EventLite[]>([]);
-  const [xp, setXp] = useState<XpRow[]>([]);
+  const [xp, setXp] = useState<XpLog[]>([]);
   const [installId, setInstallId] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<
     Partial<Record<FlagId, string>>
@@ -79,55 +69,53 @@ export function AdminDashboard({ open, onOpenChange, bundle }: Props) {
   const [totalXp, setTotalXp] = useState(0);
 
   useEffect(() => {
-    if (!open || !bundle) return;
+    if (!open) return;
     let cancelled = false;
     (async () => {
-      const ev = await listEvents(bundle.db, 1000);
-      const xpRows = await getRecentXp(bundle.db, 30);
-      const total = await getXpTotal(bundle.db);
-      const install = await getSetting<{ installId: string }>(
-        bundle.db,
-        "install",
-      );
-      const ovs =
-        (await getSetting<Partial<Record<FlagId, string>>>(
-          bundle.db,
-          "feature_overrides",
-        )) ?? {};
-      if (cancelled) return;
-      setEvents(
-        ev.map((e) => ({
-          type: e.type,
-          payload: e.payload,
-          createdAt: e.createdAt,
-        })),
-      );
-      setXp(
-        xpRows.map((r) => ({
-          id: r.id,
-          amount: r.amount,
-          kind: r.kind,
-          createdAt: r.createdAt,
-          habitId: r.habitId,
-          payload: r.payload,
-        })),
-      );
-      setTotalXp(total);
-      setInstallId(install?.installId ?? null);
-      setOverrides(ovs);
+      try {
+        const [ev, gamification, settingsMap] = await Promise.all([
+          listEvents(1000),
+          getGamification(),
+          getSettings(),
+        ]);
+        const install = readSettingFromMap<{ installId: string }>(
+          settingsMap,
+          "install",
+        );
+        const ovs =
+          readSettingFromMap<Partial<Record<FlagId, string>>>(
+            settingsMap,
+            "feature_overrides",
+          ) ?? {};
+        if (cancelled) return;
+        setEvents(
+          ev.map((e) => ({
+            type: e.type,
+            payload: e.payload,
+            createdAt: e.createdAt,
+          })),
+        );
+        setXp((gamification.recentXp ?? []).slice(0, 30));
+        setTotalXp(gamification.xpTotal ?? 0);
+        setInstallId(install?.installId ?? null);
+        setOverrides(ovs);
+      } catch (err) {
+        console.error("[admin] load failed", err);
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [open, bundle]);
+  }, [open]);
 
   async function setOverride(flagId: FlagId, value: string | null) {
-    if (!bundle) return;
     const next = { ...overrides };
     if (value === null) delete next[flagId];
     else next[flagId] = value;
     setOverrides(next);
-    await setSetting(bundle.db, "feature_overrides", next);
+    await updateSetting("feature_overrides", next, { silent: true }).catch(
+      () => {},
+    );
   }
 
   const activation = activationStats(events);
@@ -146,8 +134,7 @@ export function AdminDashboard({ open, onOpenChange, bundle }: Props) {
             Painel admin
           </DialogTitle>
           <DialogDescription className="text-[12px]">
-            Sinais locais de retenção, eventos e flags. Tudo lê o seu próprio
-            DB — não há outros usuários.
+            Sinais de retenção, eventos e flags da sua conta.
           </DialogDescription>
         </DialogHeader>
 
@@ -262,7 +249,7 @@ export function AdminDashboard({ open, onOpenChange, bundle }: Props) {
                         className="flex items-center justify-between rounded-sm px-1.5 py-1 text-[12px]"
                       >
                         <span className="font-mono text-ink truncate">
-                          {a.habitId.slice(0, 8)}…
+                          #{String(a.habitId).slice(0, 8)}
                         </span>
                         <span className="font-mono text-ink-dim tabular-nums">
                           {a.totalChecks} checks · {a.daysSinceLastCheck}d

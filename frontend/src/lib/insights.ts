@@ -5,7 +5,7 @@ import {
   MILESTONES,
 } from "./streak";
 import { fromDateKey, toDateKey, type DateKey } from "./date";
-import type { CompletionRecord, WeeklyCount } from "@/db/queries";
+import type { CompletionRecord, WeeklyCount } from "@/types/domain";
 
 const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 

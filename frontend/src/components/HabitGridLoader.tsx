@@ -33,7 +33,7 @@ const PHASES = [
  *
  * O three.js é carregado sob demanda (dynamic import) para não pesar o chunk
  * inicial — o overlay HTML aparece no primeiro paint e o canvas 3D entra logo
- * em seguida, seguindo a mesma estratégia de deferral do PGlite em db/client.ts.
+ * em seguida, mantendo a abertura instantânea enquanto a sessão carrega.
  */
 export function HabitGridLoader({ ready = false, onFinished }: HabitGridLoaderProps) {
   const rootRef = useRef<HTMLDivElement>(null);

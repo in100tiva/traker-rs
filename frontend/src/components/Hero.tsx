@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 import { toDateKey } from "@/lib/date";
 
 interface Props {
+  /** User display name for greeting. */
+  userName?: string;
   /** Habits scheduled for today (active and not paused). */
   total: number;
   done: number;
@@ -27,6 +29,7 @@ function greetingFor(hour: number): string {
 }
 
 export function Hero({
+  userName,
   total,
   done,
   maxStreak,
@@ -75,7 +78,7 @@ export function Hero({
         <div className="mt-2 font-display text-[28px] font-bold leading-[1.1] text-ink tracking-tightest md:text-[32px] xl:text-[34px]">
           {greeting},
           <br />
-          <span>Luan</span>
+          <span>{userName?.trim().split(/\s+/)[0] || "Você"}</span>
         </div>
         <div className="mt-3 max-w-[420px] text-[14px] leading-[1.45] text-ink-dim">
           {total === 0

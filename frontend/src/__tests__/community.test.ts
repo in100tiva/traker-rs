@@ -4,11 +4,11 @@ import {
   derivePostsFromEvents,
   relativeTime,
 } from "@/lib/community";
-import type { Habit } from "@/db/schema";
+import type { Habit } from "@/types/domain";
 
 function fakeHabit(over: Partial<Habit> = {}): Habit {
   return {
-    id: "habit-1",
+    id: 1,
     name: "Meditar",
     description: null,
     emoji: "🧘",
@@ -24,9 +24,9 @@ function fakeHabit(over: Partial<Habit> = {}): Habit {
     triggerValue: null,
     pausedAt: null,
     archivedAt: null,
-    createdAt: new Date(),
+    createdAt: new Date().toISOString(),
     ...over,
-  } as Habit;
+  };
 }
 
 describe("community feed", () => {
@@ -35,7 +35,7 @@ describe("community feed", () => {
     const events = [
       {
         type: "habit_check",
-        payload: { habitId: "habit-1", streak: 7 },
+        payload: { habitId: 1, streak: 7 },
         createdAt: new Date().toISOString(),
       },
     ];
@@ -52,7 +52,7 @@ describe("community feed", () => {
     const events = [
       {
         type: "habit_check",
-        payload: { habitId: "habit-1", streak: 5 },
+        payload: { habitId: 1, streak: 5 },
         createdAt: new Date().toISOString(),
       },
     ];
@@ -75,12 +75,12 @@ describe("community feed", () => {
     expect(post.subtitle).toContain("150");
   });
 
-  it("derives a comeback post from freeze_used", () => {
+  it("derives a comeback post from freeze_used (supports string or number habitId)", () => {
     const habits = [fakeHabit()];
     const events = [
       {
         type: "freeze_used",
-        payload: { habitId: "habit-1", brokenStreak: 14 },
+        payload: { habitId: "1", brokenStreak: 14 },
         createdAt: new Date().toISOString(),
       },
     ];
@@ -109,7 +109,7 @@ describe("community feed", () => {
     const events = [
       {
         type: "habit_check",
-        payload: { habitId: "habit-1", streak: 30 },
+        payload: { habitId: 1, streak: 30 },
         createdAt: justNow,
       },
     ];
@@ -150,7 +150,7 @@ describe("community feed", () => {
       const events = [
         {
           type: "habit_check",
-          payload: { habitId: "habit-1", streak },
+          payload: { habitId: 1, streak },
           createdAt: new Date().toISOString(),
         },
       ];

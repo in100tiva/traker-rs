@@ -34,7 +34,7 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Existing habits — used to power the "after habit X" anchor option. */
-  anchorOptions?: { id: string; name: string; emoji?: string | null }[];
+  anchorOptions?: { id: number; name: string; emoji?: string | null }[];
   onCreate: (
     input: HabitFormInput & {
       triggerType: TriggerType;
@@ -46,7 +46,7 @@ interface Props {
 export type TriggerType = "after_habit" | "time" | "place" | "free";
 
 export interface TriggerValue {
-  habitId?: string;
+  habitId?: number;
   hour?: number;
   minute?: number;
   place?: string;
@@ -115,7 +115,7 @@ export function HabitCreatorBJFogg({
   const [step, setStep] = useState<0 | 1 | 2>(0);
   const [anchorTemplate, setAnchorTemplate] =
     useState<(typeof ANCHOR_TEMPLATES)[number] | null>(null);
-  const [anchorHabitId, setAnchorHabitId] = useState<string | null>(null);
+  const [anchorHabitId, setAnchorHabitId] = useState<number | null>(null);
   const [tinyAction, setTinyAction] = useState("");
   const [emoji, setEmoji] = useState("✅");
   const [reward, setReward] = useState(REWARDS[0]);

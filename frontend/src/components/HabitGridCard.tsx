@@ -1,4 +1,4 @@
-import type { Habit } from "@/db/schema";
+import type { Habit } from "@/types/domain";
 import { IconTile } from "./IconTile";
 import { Heatmap, type HeatmapEntry } from "./Heatmap";
 import { HIcon } from "./icons/HIcon";

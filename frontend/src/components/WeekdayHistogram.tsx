@@ -9,42 +9,53 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { DbBundle } from "@/db/client";
-import { getWeekdayHistogram } from "@/db/queries";
+import { getHabitInsights, subscribeInvalidation } from "@/api/client";
+import { todayKey } from "@/lib/date";
 
 const DOW_LABELS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
 interface Props {
-  bundle: DbBundle | null;
-  habitId: string | null;
+  habitId: number | null;
   color: string;
 }
 
-export function WeekdayHistogram({ bundle, habitId, color }: Props) {
+export function WeekdayHistogram({ habitId, color }: Props) {
   const [data, setData] = useState<
     { day: string; rate: number; count: number }[]
   >([]);
 
   useEffect(() => {
-    if (!bundle || !habitId) {
+    if (habitId === null) {
       setData([]);
       return;
     }
     let cancelled = false;
-    getWeekdayHistogram(bundle.db, habitId).then((rows) => {
-      if (cancelled) return;
-      setData(
-        rows.map((r) => ({
-          day: DOW_LABELS[r.dow],
-          rate: Math.round(r.rate * 100),
-          count: r.count,
-        })),
-      );
-    });
+    const load = () => {
+      getHabitInsights(habitId, todayKey())
+        .then((res) => {
+          if (cancelled) return;
+          const rows = res.weekdayHistogram ?? [];
+          const maxCount = Math.max(1, ...rows.map((r) => r.count));
+          setData(
+            rows.map((r) => ({
+              day: r.label ?? DOW_LABELS[r.dow] ?? "",
+              rate:
+                r.rate !== undefined
+                  ? Math.round(r.rate * 100)
+                  : Math.round((r.count / maxCount) * 100),
+              count: r.count,
+            })),
+          );
+        })
+        .catch(() => {});
+    };
+    load();
+    const unsub = subscribeInvalidation(load);
     return () => {
       cancelled = true;
+      unsub();
     };
-  }, [bundle, habitId]);
+  }, [habitId]);
 
   if (data.every((d) => d.count === 0)) {
     return (

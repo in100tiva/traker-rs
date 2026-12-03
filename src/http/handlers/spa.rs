@@ -1,3 +1,4 @@
+use laravel::prelude::*;
 use laravel::view::Html;
 
 const FALLBACK_HTML: &str = r#"<!doctype html>
@@ -13,10 +14,14 @@ const FALLBACK_HTML: &str = r#"<!doctype html>
 </html>
 "#;
 
-pub async fn show() -> Html {
+pub async fn show(request: Request) -> laravel::Result<Html> {
+    if request.path().starts_with("/api") {
+        laravel::abort!(404);
+    }
+
     let path = laravel::config().app.base_path.join("resources/views/app.html");
     match tokio::fs::read_to_string(path).await {
-        Ok(html) => Html::raw(html),
-        Err(_) => Html::raw(FALLBACK_HTML),
+        Ok(html) => Ok(Html::raw(html)),
+        Err(_) => Ok(Html::raw(FALLBACK_HTML)),
     }
 }

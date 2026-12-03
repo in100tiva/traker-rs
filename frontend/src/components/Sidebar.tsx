@@ -15,7 +15,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import type { Habit } from "@/db/schema";
+import type { Habit, User } from "@/types/domain";
 import { HIcon, type IconName } from "./icons/HIcon";
 import { HabitGlyph } from "./HabitGlyph";
 import { LogoMark, LogoWordmark } from "./Logo";
@@ -25,11 +25,14 @@ import { cn } from "@/lib/utils";
 interface Props {
   habits: Habit[];
   loading: boolean;
-  onReorder: (orderedIds: string[]) => void;
+  onReorder: (orderedIds: number[]) => void;
   recordStreak: number;
   currentStreak: number;
   /** When true, render only icons (tablet 72px) */
   collapsed?: boolean;
+  user?: User | null;
+  onOpenProfile?: () => void;
+  onLogout?: () => void;
 }
 
 interface NavItem {
@@ -46,6 +49,13 @@ const NAV_ITEMS: NavItem[] = [
   { id: "achievements", icon: "trophy", label: "Conquistas" },
 ];
 
+function initialsFor(name?: string | null): string {
+  if (!name) return "TR";
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
+}
+
 export function Sidebar({
   habits,
   loading,
@@ -53,6 +63,9 @@ export function Sidebar({
   recordStreak,
   currentStreak,
   collapsed = false,
+  user,
+  onOpenProfile,
+  onLogout,
 }: Props) {
   const { activeView, selectedHabitId, setSelectedHabit, openCreate, setView } =
     useUIStore();
@@ -72,7 +85,7 @@ export function Sidebar({
     onReorder(reordered.map((h) => h.id));
   }
 
-  function onPickHabit(id: string) {
+  function onPickHabit(id: number) {
     setSelectedHabit(id);
     setView("today");
   }
@@ -211,31 +224,50 @@ export function Sidebar({
       {/* User tile */}
       <div
         className={cn(
-          "my-3 flex items-center gap-2.5 rounded-sm bg-surface-2 p-2",
-          collapsed && "justify-center p-1.5",
+          "my-3 flex items-center gap-2 rounded-sm bg-surface-2 p-2",
+          collapsed && "flex-col justify-center gap-1.5 p-1.5",
         )}
       >
-        <div
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[rgb(10,10,10)] font-bold text-xs"
-          style={{
-            background:
-              "linear-gradient(135deg, rgb(232, 255, 58), oklch(0.7 0.15 80))",
-          }}
+        <button
+          type="button"
+          onClick={onOpenProfile}
+          className={cn(
+            "flex min-w-0 flex-1 items-center gap-2.5 rounded-sm text-left outline-none transition-opacity hover:opacity-90",
+            collapsed && "justify-center",
+          )}
+          aria-label="Abrir perfil"
+          title={user?.name ?? "Seu perfil"}
         >
-          LP
-        </div>
-        {!collapsed && (
-          <>
+          <div
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[rgb(10,10,10)] font-bold text-xs"
+            style={{
+              background:
+                "linear-gradient(135deg, rgb(232, 255, 58), oklch(0.7 0.15 80))",
+            }}
+          >
+            {initialsFor(user?.name)}
+          </div>
+          {!collapsed && (
             <div className="min-w-0 flex-1">
               <div className="truncate text-[13px] font-semibold text-ink">
-                Você
+                {user?.name ?? "Você"}
               </div>
-              <div className="font-mono text-[10px] text-ink-mute">
-                Plano local
+              <div className="truncate font-mono text-[10px] text-ink-mute">
+                {user?.username ? `@${user.username}` : (user?.email ?? "Conta ativa")}
               </div>
             </div>
-            <HIcon name="settings" size={14} color="rgb(var(--text-mute))" />
-          </>
+          )}
+        </button>
+        {onLogout && (
+          <button
+            type="button"
+            onClick={onLogout}
+            aria-label="Sair"
+            title="Sair"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-sm text-ink-mute transition-colors hover:bg-surface-3 hover:text-danger"
+          >
+            <HIcon name="log-out" size={14} />
+          </button>
         )}
       </div>
     </aside>

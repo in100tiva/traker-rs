@@ -24,6 +24,16 @@ export function fromDateKey(key: DateKey): Date {
   return new Date(y, (m ?? 1) - 1, d ?? 1);
 }
 
+/**
+ * Parse either a date-only string ("YYYY-MM-DD"), an ISO timestamp, or a Date
+ * into a local Date without UTC midnight off-by-one shifts.
+ */
+export function parseDateValue(value: string | Date): Date {
+  if (value instanceof Date) return value;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return fromDateKey(value);
+  return new Date(value);
+}
+
 export function todayKey(now: Date = new Date()): DateKey {
   return toDateKey(now);
 }

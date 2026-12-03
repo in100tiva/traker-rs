@@ -1,2 +1,10 @@
+pub mod auth;
+pub mod backup;
+pub mod completions;
+pub mod dashboard;
+pub mod dto;
+pub mod gamification;
+pub mod habits;
 pub mod health;
+pub mod settings;
 pub mod spa;

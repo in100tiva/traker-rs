@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Habit } from "@/db/schema";
+import type { Habit } from "@/types/domain";
 
 export type ActiveView =
   | "today"
@@ -10,14 +10,14 @@ export type ActiveView =
 
 interface UIState {
   activeView: ActiveView;
-  selectedHabitId: string | null;
+  selectedHabitId: number | null;
   isCreateOpen: boolean;
   showArchived: boolean;
   editingHabit: Habit | null;
   shortcutsOpen: boolean;
   sidebarOpen: boolean;
   setView: (v: ActiveView) => void;
-  setSelectedHabit: (id: string | null) => void;
+  setSelectedHabit: (id: number | null) => void;
   openCreate: () => void;
   closeCreate: () => void;
   toggleShowArchived: () => void;

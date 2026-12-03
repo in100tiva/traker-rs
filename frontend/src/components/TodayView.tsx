@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { DbBundle } from "@/db/client";
-import type { Habit } from "@/db/schema";
-import type { CompletionRecord, WeeklyCount } from "@/db/queries";
+import { useMemo, useState } from "react";
+import type {
+  Completion,
+  CompletionRecord,
+  Habit,
+  HabitWithStats,
+  WeeklyCount,
+} from "@/types/domain";
 import { Hero } from "./Hero";
 import { HabitGridCard } from "./HabitGridCard";
 import { HabitDetail } from "./HabitDetail";
@@ -21,15 +25,17 @@ import {
 import { cn } from "@/lib/utils";
 
 interface Props {
-  bundle: DbBundle | null;
+  userName?: string;
   habits: Habit[];
+  habitsWithStats?: HabitWithStats[];
+  completions: Completion[];
   selected: Habit | null;
   detailCompletions: CompletionRecord[];
   detailWeekly: WeeklyCount[];
   retroactiveLimitDays: number;
-  onSelectHabit: (id: string) => void;
+  onSelectHabit: (id: number) => void;
   onToggleAny: (
-    habitId: string,
+    habitId: number,
     date: Date,
     sourceEl?: Element | null,
   ) => Promise<void>;
@@ -46,7 +52,7 @@ interface Props {
 }
 
 interface AllDatesMap {
-  [habitId: string]: DateKey[];
+  [habitId: number]: DateKey[];
 }
 
 /**
@@ -55,8 +61,10 @@ interface AllDatesMap {
  * the habit list passed in).
  */
 export function TodayView({
-  bundle,
+  userName,
   habits,
+  habitsWithStats,
+  completions,
   selected,
   detailCompletions,
   detailWeekly,
@@ -75,72 +83,30 @@ export function TodayView({
   onOpenCreate,
 }: Props) {
   const today = todayKey();
-  const [todayMap, setTodayMap] = useState<Map<string, { count: number }>>(
-    new Map(),
-  );
-  const [allDates, setAllDates] = useState<AllDatesMap>({});
   const [filter, setFilter] = useState<string>("Todos");
 
-  // Today-completions live query
-  const refreshTodayMap = useCallback(async () => {
-    if (!bundle) return;
-    const { rows } = await bundle.pg.query<{
-      habit_id: string;
-      count: number;
-    }>(`SELECT habit_id, count FROM completions WHERE date = $1`, [today]);
-    const map = new Map<string, { count: number }>();
-    for (const r of rows) map.set(r.habit_id, { count: r.count });
-    setTodayMap(map);
-  }, [bundle, today]);
+  const statsMap = useMemo(() => {
+    const map = new Map<number, HabitWithStats>();
+    for (const hw of habitsWithStats ?? []) map.set(hw.id, hw);
+    return map;
+  }, [habitsWithStats]);
 
-  useEffect(() => {
-    if (!bundle) return;
-    let cancelled = false;
-    let unsub: (() => void) | null = null;
-    bundle.pg.live
-      .query<{ habit_id: string; count: number }>(
-        `SELECT habit_id, count FROM completions WHERE date = $1`,
-        [today],
-        (res) => {
-          if (cancelled) return;
-          const map = new Map<string, { count: number }>();
-          for (const r of res.rows)
-            map.set(r.habit_id, { count: r.count });
-          setTodayMap(map);
-        },
-      )
-      .then((sub) => {
-        if (cancelled) sub.unsubscribe();
-        else unsub = sub.unsubscribe;
-      });
-    return () => {
-      cancelled = true;
-      unsub?.();
-    };
-  }, [bundle, today]);
-
-  // Fetch completion dates for each habit for streak/grid pct
-  useEffect(() => {
-    if (!bundle || habits.length === 0) return;
-    let cancelled = false;
-    (async () => {
-      const map: AllDatesMap = {};
-      const since = toDateKey(addDays(new Date(), -400));
-      for (const h of habits) {
-        const { rows } = await bundle.pg.query<{ date: string }>(
-          `SELECT date::text AS date FROM completions
-             WHERE habit_id = $1 AND date >= $2
-             ORDER BY date ASC LIMIT 500`,
-          [h.id, since],
-        );
-        map[h.id] = rows.map((r) => r.date);
+  const { todayMap, allDates } = useMemo(() => {
+    const tMap = new Map<number, { count: number }>();
+    const datesMap: AllDatesMap = {};
+    for (const c of completions) {
+      if (c.count <= 0) continue;
+      if (c.date === today) {
+        tMap.set(c.habitId, { count: c.count });
       }
-      if (!cancelled) setAllDates(map);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [bundle, habits, todayMap]);
+      if (!datesMap[c.habitId]) datesMap[c.habitId] = [];
+      datesMap[c.habitId].push(c.date);
+    }
+    for (const id of Object.keys(datesMap)) {
+      datesMap[Number(id)].sort();
+    }
+    return { todayMap: tMap, allDates: datesMap };
+  }, [completions, today]);
 
   // Computed metrics
   const todaysHabits = useMemo(
@@ -164,35 +130,42 @@ export function TodayView({
       ),
     [habits],
   );
-  const done = todaysHabits.filter((h) => todayMap.has(h.id)).length;
+  const done = todaysHabits.filter(
+    (h) => todayMap.has(h.id) || statsMap.get(h.id)?.isCompletedToday,
+  ).length;
   const total = todaysHabits.length;
 
   const streakByHabit = useMemo(() => {
-    const out: { [id: string]: { current: number; longest: number } } = {};
+    const out: { [id: number]: { current: number; longest: number } } = {};
     for (const h of habits) {
-      const dates = allDates[h.id] ?? [];
-      out[h.id] = {
-        current: calculateCurrentStreak(
-          dates,
-          today,
-          h.schedule ?? ALL_DAYS_SCHEDULE,
-        ),
-        longest: calculateLongestStreak(
-          dates,
-          h.schedule ?? ALL_DAYS_SCHEDULE,
-        ),
-      };
+      const hw = statsMap.get(h.id);
+      if (hw) {
+        out[h.id] = { current: hw.currentStreak, longest: hw.longestStreak };
+      } else {
+        const dates = allDates[h.id] ?? [];
+        out[h.id] = {
+          current: calculateCurrentStreak(
+            dates,
+            today,
+            h.schedule ?? ALL_DAYS_SCHEDULE,
+          ),
+          longest: calculateLongestStreak(
+            dates,
+            h.schedule ?? ALL_DAYS_SCHEDULE,
+          ),
+        };
+      }
     }
     return out;
-  }, [habits, allDates, today]);
+  }, [habits, statsMap, allDates, today]);
 
   const maxCurrent = useMemo(() => {
-    let best: { id: string; streak: number; name: string } | null = null;
+    let best: { id: number; streak: number; name: string } | null = null;
     for (const h of habits) {
       const s = streakByHabit[h.id]?.current ?? 0;
       if (!best || s > best.streak) best = { id: h.id, streak: s, name: h.name };
     }
-    return best ?? { id: "", streak: 0, name: "" };
+    return best ?? { id: 0, streak: 0, name: "" };
   }, [habits, streakByHabit]);
 
   // (recordStreak is computed in App.tsx/Sidebar via its own query; leaving
@@ -229,16 +202,23 @@ export function TodayView({
   }, [habits, allDates]);
 
   const percentsByHabit = useMemo(() => {
-    const out: { [id: string]: number } = {};
+    const out: { [id: number]: number } = {};
     for (const h of habits) {
+      const hw = statsMap.get(h.id);
+      if (hw && typeof hw.completionRate30d === "number") {
+        out[h.id] = Math.round(
+          hw.completionRate30d <= 1 ? hw.completionRate30d * 100 : hw.completionRate30d,
+        );
+        continue;
+      }
       const dates = allDates[h.id] ?? [];
       const sch = h.schedule ?? ALL_DAYS_SCHEDULE;
       // Completion rate on the last 30 scheduled days
       let marked = 0;
       let scheduled = 0;
-      const today = new Date();
+      const todayDate = new Date();
       for (let i = 0; i < 30; i++) {
-        const d = addDays(today, -i);
+        const d = addDays(todayDate, -i);
         if (isScheduledOn(sch, d)) {
           scheduled += 1;
           if (dates.includes(toDateKey(d))) marked += 1;
@@ -247,7 +227,7 @@ export function TodayView({
       out[h.id] = scheduled === 0 ? 0 : Math.round((marked / scheduled) * 100);
     }
     return out;
-  }, [habits, allDates]);
+  }, [habits, statsMap, allDates]);
 
   // Tags for filters
   const tags = useMemo(() => {
@@ -264,6 +244,7 @@ export function TodayView({
   return (
     <div className="flex flex-col gap-5 md:gap-6">
       <Hero
+        userName={userName}
         total={total}
         done={done}
         maxStreak={maxCurrent.streak}
@@ -314,7 +295,10 @@ export function TodayView({
                 <HabitGridCard
                   key={h.id}
                   habit={h}
-                  done={todayMap.has(h.id)}
+                  done={
+                    todayMap.has(h.id) ||
+                    Boolean(statsMap.get(h.id)?.isCompletedToday)
+                  }
                   streakDays={streakByHabit[h.id]?.current ?? 0}
                   completionPct={percentsByHabit[h.id] ?? 0}
                   entries={(allDates[h.id] ?? []).map((d) => ({
@@ -325,7 +309,6 @@ export function TodayView({
                   onSelect={() => onSelectHabit(h.id)}
                   onToggle={async (sourceEl) => {
                     await onToggleAny(h.id, new Date(), sourceEl);
-                    await refreshTodayMap();
                   }}
                 />
               ))}
@@ -365,7 +348,6 @@ export function TodayView({
           <div className="min-w-0">
             {selected ? (
               <HabitDetail
-                bundle={bundle}
                 habit={selected}
                 completions={detailCompletions}
                 weekly={detailWeekly}

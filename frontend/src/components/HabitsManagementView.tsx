@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
-import type { Habit } from "@/db/schema";
-import type { DbBundle } from "@/db/client";
+import type { Habit } from "@/types/domain";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,16 +12,15 @@ import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 
 interface Props {
-  bundle: DbBundle | null;
   habits: Habit[];
   onOpenCreate: () => void;
   onEdit: (h: Habit) => void;
-  onArchive: (id: string, name: string) => Promise<void> | void;
-  onUnarchive: (id: string) => Promise<void> | void;
-  onPause: (id: string) => Promise<void> | void;
-  onResume: (id: string) => Promise<void> | void;
-  onDelete: (id: string, name: string) => Promise<void> | void;
-  onSelect: (id: string) => void;
+  onArchive: (id: number, name: string) => Promise<void> | void;
+  onUnarchive: (id: number) => Promise<void> | void;
+  onPause: (id: number) => Promise<void> | void;
+  onResume: (id: number) => Promise<void> | void;
+  onDelete: (id: number, name: string) => Promise<void> | void;
+  onSelect: (id: number) => void;
 }
 
 type Group = "all" | "category" | "status";

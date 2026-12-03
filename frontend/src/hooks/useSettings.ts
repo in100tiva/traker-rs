@@ -1,52 +1,75 @@
 import { useCallback, useEffect, useState } from "react";
-import type { DbBundle } from "@/db/client";
-import { getSetting, setSetting } from "@/db/queries";
+import { toast } from "sonner";
+import {
+  getSettings,
+  subscribeInvalidation,
+  updateSetting,
+} from "@/api/client";
+import { readSettingFromMap } from "@/lib/aggregations";
 import {
   DEFAULT_SETTINGS,
   SETTINGS_KEY,
   type AppSettings,
 } from "@/lib/settings";
+import { useAuthStore } from "@/store/useAuthStore";
 
-export function useSettings(bundle: DbBundle | null) {
+export function useSettings() {
+  const user = useAuthStore((s) => s.user);
   const [settings, setSettingsState] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
 
-  useEffect(() => {
-    if (!bundle) return;
-    let cancelled = false;
-    getSetting<AppSettings>(bundle.db, SETTINGS_KEY)
-      .then((value) => {
-        if (cancelled) return;
-        setSettingsState({ ...DEFAULT_SETTINGS, ...(value ?? {}) });
-        setLoaded(true);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setLoaded(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [bundle]);
+  const refresh = useCallback(async () => {
+    if (!user) {
+      setSettingsState(DEFAULT_SETTINGS);
+      setLoaded(false);
+      return;
+    }
+    try {
+      const map = await getSettings();
+      const value = readSettingFromMap<AppSettings>(map, SETTINGS_KEY);
+      setSettingsState({ ...DEFAULT_SETTINGS, ...(value ?? {}) });
+    } catch {
+      // Keep current settings on transient error
+    } finally {
+      setLoaded(true);
+    }
+  }, [user]);
 
   useEffect(() => {
-    if (!loaded) return;
+    if (!user) {
+      setSettingsState(DEFAULT_SETTINGS);
+      setLoaded(false);
+      return;
+    }
+    void refresh();
+    return subscribeInvalidation(() => {
+      void refresh();
+    });
+  }, [user, refresh]);
+
+  useEffect(() => {
     const html = document.documentElement;
     html.classList.toggle("dark", settings.theme === "dark");
     html.classList.toggle("light", settings.theme === "light");
-  }, [settings.theme, loaded]);
+  }, [settings.theme]);
 
   const update = useCallback(
     async (patch: Partial<AppSettings>) => {
+      let nextSettings: AppSettings = DEFAULT_SETTINGS;
       setSettingsState((prev) => {
-        const next = { ...prev, ...patch };
-        if (bundle) {
-          void setSetting(bundle.db, SETTINGS_KEY, next);
-        }
-        return next;
+        nextSettings = { ...prev, ...patch };
+        return nextSettings;
       });
+      if (!user) return;
+      try {
+        await updateSetting(SETTINGS_KEY, nextSettings);
+      } catch (err) {
+        toast.error("Falha ao salvar preferências", {
+          description: (err as Error).message,
+        });
+      }
     },
-    [bundle],
+    [user],
   );
 
   return { settings, update, loaded };

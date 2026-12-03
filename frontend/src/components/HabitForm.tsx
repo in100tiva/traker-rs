@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/store/useUIStore";
-import type { Habit } from "@/db/schema";
+import type { Habit, HabitFormInput } from "@/types/domain";
 import {
   ALL_DAYS_SCHEDULE,
   countScheduledDays,
@@ -62,27 +62,14 @@ const HABIT_ICON_OPTIONS: IconName[] = [
   "user", "compass", "image", "note",
 ];
 
-export interface HabitFormInput {
-  name: string;
-  description?: string | null;
-  emoji?: string | null;
-  color?: string;
-  targetPerWeek?: number;
-  targetPerDay?: number | null;
-  unit?: string | null;
-  isNegative?: boolean;
-  tag?: string | null;
-  schedule?: number;
-  triggerType?: string | null;
-  triggerValue?: unknown;
-}
+export type { HabitFormInput };
 
 interface Props {
-  onCreate: (input: HabitFormInput) => Promise<{ id: string } | null>;
-  onUpdate?: (id: string, patch: HabitFormInput) => Promise<void>;
+  onCreate: (input: HabitFormInput) => Promise<{ id: number } | null>;
+  onUpdate?: (id: number, patch: HabitFormInput) => Promise<void>;
   editing?: Habit | null;
   existingTags?: string[];
-  onCreated?: (id: string) => void;
+  onCreated?: (id: number) => void;
   onCloseEdit?: () => void;
 }
 

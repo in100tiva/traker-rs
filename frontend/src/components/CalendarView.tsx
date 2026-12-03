@@ -12,8 +12,8 @@ import {
   subMonths,
 } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import type { Habit } from "@/db/schema";
-import type { DbBundle } from "@/db/client";
+import type { Habit } from "@/types/domain";
+import { listCompletions, subscribeInvalidation } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { HIcon } from "./icons/HIcon";
 import { IconTile } from "./IconTile";
@@ -22,15 +22,14 @@ import { ALL_DAYS_SCHEDULE, isScheduledOn } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 
 interface Props {
-  bundle: DbBundle | null;
   habits: Habit[];
 }
 
-type DayCompletions = Map<string, Set<string>>; // date → set of habitIds
+type DayCompletions = Map<string, Set<number>>; // date → set of habitIds
 
 const WEEKDAY_LABELS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
-export function CalendarView({ bundle, habits }: Props) {
+export function CalendarView({ habits }: Props) {
   const todayDate = new Date();
   const [cursor, setCursor] = useState<Date>(() => todayDate);
   const [selectedDay, setSelectedDay] = useState<Date>(() => todayDate);
@@ -45,45 +44,43 @@ export function CalendarView({ bundle, habits }: Props) {
   );
 
   const [completions, setCompletions] = useState<DayCompletions>(new Map());
+  const fromKey = toDateKey(gridStart);
+  const toKey = toDateKey(gridEnd);
 
   useEffect(() => {
-    if (!bundle || habits.length === 0) {
+    if (habits.length === 0) {
       setCompletions(new Map());
       return;
     }
     let cancelled = false;
-    (async () => {
-      const from = toDateKey(gridStart);
-      const to = toDateKey(gridEnd);
-      const activeHabits = habits.filter((h) => !h.archivedAt);
-      const ids = activeHabits.map((h) => h.id);
-      if (ids.length === 0) {
-        setCompletions(new Map());
-        return;
-      }
-      // Build placeholders $1, $2, ... for the id list
-      const placeholders = ids.map((_, i) => `$${i + 3}`).join(",");
-      const { rows } = await bundle.pg.query<{
-        date: string;
-        habit_id: string;
-      }>(
-        `SELECT date::text AS date, habit_id FROM completions
-           WHERE date BETWEEN $1 AND $2
-             AND habit_id IN (${placeholders})`,
-        [from, to, ...ids],
-      );
-      if (cancelled) return;
-      const map: DayCompletions = new Map();
-      for (const r of rows) {
-        if (!map.has(r.date)) map.set(r.date, new Set());
-        map.get(r.date)!.add(r.habit_id);
-      }
-      setCompletions(map);
-    })();
+    const activeIds = new Set(habits.filter((h) => !h.archivedAt).map((h) => h.id));
+    if (activeIds.size === 0) {
+      setCompletions(new Map());
+      return;
+    }
+
+    const load = () => {
+      listCompletions({ from: fromKey, to: toKey })
+        .then((rows) => {
+          if (cancelled) return;
+          const map: DayCompletions = new Map();
+          for (const r of rows) {
+            if (r.count <= 0 || !activeIds.has(r.habitId)) continue;
+            if (!map.has(r.date)) map.set(r.date, new Set());
+            map.get(r.date)!.add(r.habitId);
+          }
+          setCompletions(map);
+        })
+        .catch(() => {});
+    };
+
+    load();
+    const unsub = subscribeInvalidation(load);
     return () => {
       cancelled = true;
+      unsub();
     };
-  }, [bundle, habits, gridStart, gridEnd]);
+  }, [habits, fromKey, toKey]);
 
   const activeHabits = useMemo(
     () => habits.filter((h) => !h.archivedAt && !h.pausedAt),

@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import type { Habit } from "@/db/schema";
-import type { DbBundle } from "@/db/client";
+import { useMemo, useState } from "react";
+import type { Completion, Habit, HabitWithStats } from "@/types/domain";
 import { HIcon, type IconName } from "./icons/HIcon";
 import { ProgressRing } from "./ProgressRing";
 import { calculateLongestStreak, calculateCurrentStreak } from "@/lib/streak";
@@ -9,8 +8,9 @@ import { todayKey, type DateKey } from "@/lib/date";
 import { cn } from "@/lib/utils";
 
 interface Props {
-  bundle: DbBundle | null;
   habits: Habit[];
+  habitsWithStats?: HabitWithStats[];
+  completions: Completion[];
 }
 
 type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary";
@@ -105,52 +105,47 @@ const GROUP_LABEL: Record<Group, string> = {
 
 type Filter = "all" | "unlocked" | "locked";
 
-export function AchievementsView({ bundle, habits }: Props) {
+export function AchievementsView({ habits, habitsWithStats, completions }: Props) {
   const [filter, setFilter] = useState<Filter>("all");
-  const [totalCompletions, setTotalCompletions] = useState(0);
-  const [allDates, setAllDates] = useState<{ [id: string]: DateKey[] }>({});
 
-  useEffect(() => {
-    if (!bundle || habits.length === 0) return;
-    let cancelled = false;
-    (async () => {
-      const map: { [id: string]: DateKey[] } = {};
-      let total = 0;
-      for (const h of habits) {
-        const { rows } = await bundle.pg.query<{ date: string }>(
-          `SELECT date::text AS date FROM completions
-             WHERE habit_id = $1 ORDER BY date ASC LIMIT 2000`,
-          [h.id],
-        );
-        map[h.id] = rows.map((r) => r.date);
-        total += rows.length;
-      }
-      if (!cancelled) {
-        setAllDates(map);
-        setTotalCompletions(total);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [bundle, habits]);
+  const { allDates, totalCompletions } = useMemo(() => {
+    const map: { [id: number]: DateKey[] } = {};
+    let total = 0;
+    for (const c of completions) {
+      if (c.count <= 0) continue;
+      if (!map[c.habitId]) map[c.habitId] = [];
+      map[c.habitId].push(c.date);
+      total += 1;
+    }
+    if (habitsWithStats?.length) {
+      const sumStats = habitsWithStats.reduce((s, h) => s + h.totalCompletions, 0);
+      if (sumStats > total) total = sumStats;
+    }
+    return { allDates: map, totalCompletions: total };
+  }, [completions, habitsWithStats]);
 
   const maxStreak = useMemo(() => {
     const today = todayKey();
     let max = 0;
     for (const h of habits) {
-      const dates = allDates[h.id] ?? [];
-      const cur = calculateCurrentStreak(
-        dates,
-        today,
-        h.schedule ?? ALL_DAYS_SCHEDULE,
-      );
-      const rec = calculateLongestStreak(dates, h.schedule ?? ALL_DAYS_SCHEDULE);
-      if (cur > max) max = cur;
-      if (rec > max) max = rec;
+      const hw = habitsWithStats?.find((x) => x.id === h.id);
+      if (hw) {
+        if (hw.currentStreak > max) max = hw.currentStreak;
+        if (hw.longestStreak > max) max = hw.longestStreak;
+      } else {
+        const dates = allDates[h.id] ?? [];
+        const cur = calculateCurrentStreak(
+          dates,
+          today,
+          h.schedule ?? ALL_DAYS_SCHEDULE,
+        );
+        const rec = calculateLongestStreak(dates, h.schedule ?? ALL_DAYS_SCHEDULE);
+        if (cur > max) max = cur;
+        if (rec > max) max = rec;
+      }
     }
     return max;
-  }, [habits, allDates]);
+  }, [habits, habitsWithStats, allDates]);
 
   const activeHabitsCount = habits.filter(
     (h) => !h.archivedAt && !h.pausedAt,

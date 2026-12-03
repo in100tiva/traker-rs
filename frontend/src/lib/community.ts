@@ -12,7 +12,7 @@
  */
 
 import { fromDateKey } from "./date";
-import type { Habit } from "@/db/schema";
+import type { Habit } from "@/types/domain";
 
 export type ReactionKind = "fire" | "heart" | "clap";
 
@@ -134,7 +134,7 @@ interface DerivePostsArgs {
  */
 export function derivePostsFromEvents(args: DerivePostsArgs): CommunityPost[] {
   const out: CommunityPost[] = [];
-  const habitsById = new Map(args.habits.map((h) => [h.id, h]));
+  const habitsById = new Map(args.habits.map((h) => [String(h.id), h]));
 
   for (const e of args.events) {
     const ts =
@@ -143,8 +143,11 @@ export function derivePostsFromEvents(args: DerivePostsArgs): CommunityPost[] {
         : e.createdAt.toISOString();
 
     if (e.type === "habit_check") {
-      const p = e.payload as { habitId?: string; streak?: number } | null;
-      const habit = p?.habitId ? habitsById.get(p.habitId) : undefined;
+      const p = e.payload as { habitId?: string | number; streak?: number } | null;
+      const habit =
+        p?.habitId !== undefined && p?.habitId !== null
+          ? habitsById.get(String(p.habitId))
+          : undefined;
       if (!habit || !p?.streak) continue;
       // Milestone-grade post
       if ([7, 14, 30, 60, 100, 365].includes(p.streak)) {
@@ -190,8 +193,11 @@ export function derivePostsFromEvents(args: DerivePostsArgs): CommunityPost[] {
         reactions: { fire: 0, heart: 0, clap: 0 },
       });
     } else if (e.type === "freeze_used") {
-      const p = e.payload as { habitId?: string; brokenStreak?: number } | null;
-      const habit = p?.habitId ? habitsById.get(p.habitId) : undefined;
+      const p = e.payload as { habitId?: string | number; brokenStreak?: number } | null;
+      const habit =
+        p?.habitId !== undefined && p?.habitId !== null
+          ? habitsById.get(String(p.habitId))
+          : undefined;
       out.push({
         id: `self-freeze-${ts}`,
         createdAt: ts,

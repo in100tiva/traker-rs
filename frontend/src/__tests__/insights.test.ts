@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { generateInsights } from "@/lib/insights";
-import type { CompletionRecord, WeeklyCount } from "@/db/queries";
+import type { CompletionRecord, WeeklyCount } from "@/types/domain";
 
 function makeCompletions(dates: string[]): CompletionRecord[] {
   return dates.map((d) => ({ date: d, count: 1, note: null }));

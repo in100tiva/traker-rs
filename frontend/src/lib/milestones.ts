@@ -38,24 +38,25 @@ export function celebrateMilestone(milestone: number, habitName: string) {
  * to avoid re-firing on re-renders or reloads.
  */
 export function checkAndCelebrateMilestone(
-  habitId: string,
+  habitId: number | string,
   habitName: string,
   currentStreak: number,
 ): void {
+  const key = String(habitId);
   const fired = loadFired();
-  const prevFired = fired[habitId] ?? [];
+  const prevFired = fired[key] ?? [];
   const hit = newlyReachedMilestone(
     Math.max(0, ...prevFired),
     currentStreak,
   );
   if (hit !== null && !prevFired.includes(hit)) {
     celebrateMilestone(hit, habitName);
-    fired[habitId] = [...prevFired, hit].sort((a, b) => a - b);
+    fired[key] = [...prevFired, hit].sort((a, b) => a - b);
     saveFired(fired);
   }
   // Reset tracking if streak dropped back below the lowest milestone
   if (currentStreak < MILESTONES[0] && prevFired.length > 0) {
-    fired[habitId] = [];
+    fired[key] = [];
     saveFired(fired);
   }
 }

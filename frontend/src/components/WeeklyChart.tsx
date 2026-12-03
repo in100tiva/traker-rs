@@ -11,7 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { WeeklyCount } from "@/db/queries";
+import type { WeeklyCount } from "@/types/domain";
 
 interface Props {
   data: WeeklyCount[];

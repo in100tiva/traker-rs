@@ -144,8 +144,9 @@ export function abandonedHabits(
   const byHabit = new Map<string, { count: number; lastMs: number }>();
   for (const e of events) {
     if (e.type !== "habit_check") continue;
-    const id = (e.payload as { habitId?: string } | undefined)?.habitId;
-    if (!id) continue;
+    const rawId = (e.payload as { habitId?: string | number } | undefined)?.habitId;
+    if (rawId === undefined || rawId === null || rawId === "") continue;
+    const id = String(rawId);
     const entry = byHabit.get(id) ?? { count: 0, lastMs: 0 };
     entry.count += 1;
     const ms = toMs(e.createdAt);

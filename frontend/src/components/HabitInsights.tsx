@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { HIcon, type IconName } from "./icons/HIcon";
-import type { CompletionRecord, WeeklyCount } from "@/db/queries";
+import type { CompletionRecord, WeeklyCount } from "@/types/domain";
 import { generateInsights, type Insight } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 

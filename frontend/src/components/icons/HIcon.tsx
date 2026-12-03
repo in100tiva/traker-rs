@@ -26,6 +26,7 @@ import {
   Image01Icon,
   KeyboardIcon,
   LaptopIcon,
+  Logout01Icon,
   Medal01Icon,
   Menu01Icon,
   MinusSignIcon,
@@ -108,7 +109,8 @@ export type IconName =
   | "keyboard"
   | "user"
   | "compass"
-  | "alert";
+  | "alert"
+  | "log-out";
 
 const ICON_MAP: Record<IconName, typeof RunningShoesIcon> = {
   shoe: RunningShoesIcon,
@@ -160,6 +162,7 @@ const ICON_MAP: Record<IconName, typeof RunningShoesIcon> = {
   user: User02Icon,
   compass: CompassIcon,
   alert: AlertSquareIcon,
+  "log-out": Logout01Icon,
 };
 
 interface Props {

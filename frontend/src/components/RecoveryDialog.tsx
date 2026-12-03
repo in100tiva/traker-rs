@@ -9,7 +9,7 @@ import {
 import { HIcon } from "./icons/HIcon";
 import { IconTile } from "./IconTile";
 import { cn } from "@/lib/utils";
-import type { Habit } from "@/db/schema";
+import type { Habit } from "@/types/domain";
 
 /**
  * RecoveryDialog — shown when we detect a real streak break (yesterday was

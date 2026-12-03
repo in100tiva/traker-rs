@@ -1,113 +1,69 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import type { DbBundle } from "@/db/client";
 import {
   archiveHabit,
   createHabit,
   deleteHabit,
+  listHabits,
   pauseHabit,
   reorderHabits,
   resumeHabit,
+  subscribeInvalidation,
   unarchiveHabit,
   updateHabit,
-} from "@/db/queries";
-import type { Habit } from "@/db/schema";
-
-interface HabitRow {
-  id: string;
-  name: string;
-  description: string | null;
-  emoji: string | null;
-  color: string;
-  target_per_week: number;
-  target_per_day: number | null;
-  unit: string | null;
-  is_negative: boolean;
-  tag: string | null;
-  schedule: number;
-  sort_order: number;
-  trigger_type: string | null;
-  trigger_value: unknown;
-  paused_at: string | null;
-  archived_at: string | null;
-  created_at: string;
-}
-
-function toHabit(r: HabitRow): Habit {
-  return {
-    id: r.id,
-    name: r.name,
-    description: r.description,
-    emoji: r.emoji,
-    color: r.color,
-    targetPerWeek: r.target_per_week,
-    targetPerDay: r.target_per_day,
-    unit: r.unit,
-    isNegative: r.is_negative,
-    tag: r.tag,
-    schedule: r.schedule,
-    sortOrder: r.sort_order,
-    triggerType: r.trigger_type,
-    triggerValue: r.trigger_value,
-    pausedAt: r.paused_at ? new Date(r.paused_at) : null,
-    archivedAt: r.archived_at ? new Date(r.archived_at) : null,
-    createdAt: new Date(r.created_at),
-  };
-}
+} from "@/api/client";
+import { useAuthStore } from "@/store/useAuthStore";
+import type { Habit, HabitFormInput } from "@/types/domain";
 
 export interface UseHabitsOptions {
   includeArchived?: boolean;
   includePaused?: boolean;
 }
 
-export function useHabits(
-  bundle: DbBundle | null,
-  options: UseHabitsOptions = {},
-) {
+export function useHabits(options: UseHabitsOptions = {}) {
   const { includeArchived = false, includePaused = true } = options;
+  const user = useAuthStore((s) => s.user);
   const [habits, setHabits] = useState<Habit[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (!bundle) return;
-    let unsubscribe: (() => void) | null = null;
-    let cancelled = false;
-
-    const where: string[] = [];
-    if (!includeArchived) where.push("archived_at IS NULL");
-    if (!includePaused) where.push("paused_at IS NULL");
-    const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
-    const sql = `SELECT * FROM habits ${whereSql} ORDER BY sort_order ASC, created_at ASC`;
-
-    bundle.pg.live
-      .query<HabitRow>(sql, [], (res) => {
-        if (cancelled) return;
-        setHabits(res.rows.map(toHabit));
-        setLoading(false);
-      })
-      .then((sub) => {
-        if (cancelled) {
-          sub.unsubscribe();
-          return;
-        }
-        unsubscribe = sub.unsubscribe;
-      })
-      .catch((err) => {
-        console.error("[habits] live query failed", err);
-        toast.error("Falha ao carregar hábitos");
+  const refresh = useCallback(async () => {
+    if (!user) {
+      setHabits([]);
+      setLoading(false);
+      return;
+    }
+    try {
+      const rows = await listHabits({
+        archived: includeArchived ? "all" : "false",
       });
+      const filtered = includePaused ? rows : rows.filter((h) => !h.pausedAt);
+      setHabits(filtered);
+    } catch (err) {
+      console.error("[habits] fetch failed", err);
+      toast.error("Falha ao carregar hábitos");
+    } finally {
+      setLoading(false);
+    }
+  }, [user, includeArchived, includePaused]);
 
-    return () => {
-      cancelled = true;
-      unsubscribe?.();
-    };
-  }, [bundle, includeArchived, includePaused]);
+  useEffect(() => {
+    if (!user) {
+      setHabits([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    void refresh();
+    return subscribeInvalidation(() => {
+      void refresh();
+    });
+  }, [user, refresh]);
 
   const create = useCallback(
-    async (input: Parameters<typeof createHabit>[1]) => {
-      if (!bundle) return null;
+    async (input: HabitFormInput) => {
+      if (!user) return null;
       try {
-        const row = await createHabit(bundle.db, input);
+        const row = await createHabit(input);
         toast.success(`Hábito "${row.name}" criado`);
         return row;
       } catch (err) {
@@ -117,45 +73,51 @@ export function useHabits(
         return null;
       }
     },
-    [bundle],
+    [user],
   );
 
   const update = useCallback(
-    async (id: string, patch: Parameters<typeof updateHabit>[2]) => {
-      if (!bundle) return;
+    async (id: number, patch: Partial<HabitFormInput>) => {
+      if (!user) return;
       try {
-        await updateHabit(bundle.db, id, patch);
+        await updateHabit(id, patch);
       } catch (err) {
         toast.error("Falha ao atualizar hábito", {
           description: (err as Error).message,
         });
       }
     },
-    [bundle],
+    [user],
   );
 
   const archiveWithUndo = useCallback(
-    async (id: string, name: string) => {
-      if (!bundle) return;
-      await archiveHabit(bundle.db, id);
-      toast("Hábito arquivado", {
-        description: name,
-        action: {
-          label: "Desfazer",
-          onClick: () => {
-            void unarchiveHabit(bundle.db, id);
+    async (id: number, name: string) => {
+      if (!user) return;
+      try {
+        await archiveHabit(id);
+        toast("Hábito arquivado", {
+          description: name,
+          action: {
+            label: "Desfazer",
+            onClick: () => {
+              void unarchiveHabit(id);
+            },
           },
-        },
-      });
+        });
+      } catch (err) {
+        toast.error("Falha ao arquivar", {
+          description: (err as Error).message,
+        });
+      }
     },
-    [bundle],
+    [user],
   );
 
   const unarchive = useCallback(
-    async (id: string) => {
-      if (!bundle) return;
+    async (id: number) => {
+      if (!user) return;
       try {
-        await unarchiveHabit(bundle.db, id);
+        await unarchiveHabit(id);
         toast.success("Hábito restaurado");
       } catch (err) {
         toast.error("Falha ao restaurar", {
@@ -163,73 +125,111 @@ export function useHabits(
         });
       }
     },
-    [bundle],
+    [user],
   );
 
   const pause = useCallback(
-    async (id: string) => {
-      if (!bundle) return;
-      await pauseHabit(bundle.db, id);
-      toast("Hábito pausado", {
-        description: "Não quebra streak; não aparece em 'Hoje'.",
-        action: {
-          label: "Retomar",
-          onClick: () => {
-            void resumeHabit(bundle.db, id);
+    async (id: number) => {
+      if (!user) return;
+      try {
+        await pauseHabit(id);
+        toast("Hábito pausado", {
+          description: "Não quebra streak; não aparece em 'Hoje'.",
+          action: {
+            label: "Retomar",
+            onClick: () => {
+              void resumeHabit(id);
+            },
           },
-        },
-      });
+        });
+      } catch (err) {
+        toast.error("Falha ao pausar", {
+          description: (err as Error).message,
+        });
+      }
     },
-    [bundle],
+    [user],
   );
 
   const resume = useCallback(
-    async (id: string) => {
-      if (!bundle) return;
-      await resumeHabit(bundle.db, id);
-      toast.success("Hábito retomado");
+    async (id: number) => {
+      if (!user) return;
+      try {
+        await resumeHabit(id);
+        toast.success("Hábito retomado");
+      } catch (err) {
+        toast.error("Falha ao retomar", {
+          description: (err as Error).message,
+        });
+      }
     },
-    [bundle],
+    [user],
   );
 
   const remove = useCallback(
-    async (id: string, name: string) => {
-      if (!bundle) return;
-      // Soft-delete via archive to enable undo; user can hard-delete from archive view.
-      await archiveHabit(bundle.db, id);
-      toast("Hábito excluído", {
-        description: `"${name}" foi movido para arquivados.`,
-        action: {
-          label: "Desfazer",
-          onClick: () => {
-            void unarchiveHabit(bundle.db, id);
+    async (id: number, name: string) => {
+      if (!user) return;
+      try {
+        await archiveHabit(id);
+        toast("Hábito excluído", {
+          description: `"${name}" foi movido para arquivados.`,
+          action: {
+            label: "Desfazer",
+            onClick: () => {
+              void unarchiveHabit(id);
+            },
           },
-        },
-      });
+        });
+      } catch (err) {
+        toast.error("Falha ao excluir", {
+          description: (err as Error).message,
+        });
+      }
     },
-    [bundle],
+    [user],
   );
 
   const hardDelete = useCallback(
-    async (id: string) => {
-      if (!bundle) return;
-      await deleteHabit(bundle.db, id);
-      toast.success("Hábito removido permanentemente");
+    async (id: number) => {
+      if (!user) return;
+      try {
+        await deleteHabit(id);
+        toast.success("Hábito removido permanentemente");
+      } catch (err) {
+        toast.error("Falha ao remover hábito", {
+          description: (err as Error).message,
+        });
+      }
     },
-    [bundle],
+    [user],
   );
 
   const reorder = useCallback(
-    async (orderedIds: string[]) => {
-      if (!bundle) return;
-      await reorderHabits(bundle.db, orderedIds);
+    async (orderedIds: number[]) => {
+      if (!user) return;
+      setHabits((prev) => {
+        const orderMap = new Map(orderedIds.map((id, i) => [id, i]));
+        return [...prev].sort(
+          (a, b) =>
+            (orderMap.get(a.id) ?? a.sortOrder) -
+            (orderMap.get(b.id) ?? b.sortOrder),
+        );
+      });
+      try {
+        await reorderHabits(orderedIds);
+      } catch (err) {
+        toast.error("Falha ao reordenar hábitos", {
+          description: (err as Error).message,
+        });
+      }
     },
-    [bundle],
+    [user],
   );
 
   return {
     habits,
     loading,
+    refresh,
     create,
     update,
     archive: archiveWithUndo,

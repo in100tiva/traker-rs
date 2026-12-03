@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import type { Habit } from "@/db/schema";
-import type { DbBundle } from "@/db/client";
+import { useMemo } from "react";
+import type { Completion, Habit, HabitWithStats } from "@/types/domain";
 import { HIcon } from "./icons/HIcon";
 import { IconTile } from "./IconTile";
 import { generateInsights, type Insight } from "@/lib/insights";
@@ -11,8 +10,9 @@ import { cn } from "@/lib/utils";
 import { addDays } from "date-fns";
 
 interface Props {
-  bundle: DbBundle | null;
   habits: Habit[];
+  habitsWithStats?: HabitWithStats[];
+  completions: Completion[];
 }
 
 type AggregatedInsight = Insight & {
@@ -36,35 +36,33 @@ function toneFor(kind: Insight["kind"]): AggregatedInsight["tone"] {
   }
 }
 
-export function AnalyticsView({ bundle, habits }: Props) {
+export function AnalyticsView({ habits, habitsWithStats, completions }: Props) {
   const today = todayKey();
-  const [allDates, setAllDates] = useState<{ [id: string]: DateKey[] }>({});
-  const [totalCompletions, setTotalCompletions] = useState(0);
 
-  useEffect(() => {
-    if (!bundle || habits.length === 0) return;
-    let cancelled = false;
-    (async () => {
-      const map: { [id: string]: DateKey[] } = {};
-      let total = 0;
-      for (const h of habits) {
-        const { rows } = await bundle.pg.query<{ date: string }>(
-          `SELECT date::text AS date FROM completions
-             WHERE habit_id = $1 ORDER BY date ASC LIMIT 2000`,
-          [h.id],
-        );
-        map[h.id] = rows.map((r) => r.date);
-        total += rows.length;
-      }
-      if (!cancelled) {
-        setAllDates(map);
-        setTotalCompletions(total);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [bundle, habits]);
+  const { allDates, totalCompletions } = useMemo(() => {
+    const map: { [id: number]: DateKey[] } = {};
+    let total = 0;
+    for (const c of completions) {
+      if (c.count <= 0) continue;
+      if (!map[c.habitId]) map[c.habitId] = [];
+      map[c.habitId].push(c.date);
+      total += 1;
+    }
+    for (const id of Object.keys(map)) {
+      map[Number(id)].sort();
+    }
+    if (habitsWithStats?.length) {
+      const sumStats = habitsWithStats.reduce((s, h) => s + h.totalCompletions, 0);
+      if (sumStats > total) total = sumStats;
+    }
+    return { allDates: map, totalCompletions: total };
+  }, [completions, habitsWithStats]);
+
+  const statsMap = useMemo(() => {
+    const map = new Map<number, HabitWithStats>();
+    for (const hw of habitsWithStats ?? []) map.set(hw.id, hw);
+    return map;
+  }, [habitsWithStats]);
 
   const insights = useMemo<AggregatedInsight[]>(() => {
     if (habits.length === 0) return [];
@@ -97,27 +95,30 @@ export function AnalyticsView({ bundle, habits }: Props) {
   const bestHabit = useMemo(() => {
     let best: { habit: Habit; streak: number } | null = null;
     for (const h of habits) {
+      const hw = statsMap.get(h.id);
       const dates = allDates[h.id] ?? [];
-      const s = calculateCurrentStreak(
-        dates,
-        today,
-        h.schedule ?? ALL_DAYS_SCHEDULE,
-      );
+      const s = hw
+        ? hw.currentStreak
+        : calculateCurrentStreak(
+            dates,
+            today,
+            h.schedule ?? ALL_DAYS_SCHEDULE,
+          );
       if (!best || s > best.streak) best = { habit: h, streak: s };
     }
     return best;
-  }, [habits, allDates, today]);
+  }, [habits, statsMap, allDates, today]);
 
   const avgCompletion = useMemo(() => {
     if (habits.length === 0) return 0;
     let totalMarked = 0;
     let totalScheduled = 0;
-    const today = new Date();
+    const todayDate = new Date();
     for (const h of habits) {
       const dates = allDates[h.id] ?? [];
       const set = new Set(dates);
       for (let i = 0; i < 30; i++) {
-        const d = addDays(today, -i);
+        const d = addDays(todayDate, -i);
         totalScheduled += 1;
         if (set.has(toDateKey(d))) totalMarked += 1;
       }
@@ -129,12 +130,15 @@ export function AnalyticsView({ bundle, habits }: Props) {
   const longestRecord = useMemo(() => {
     let rec = 0;
     for (const h of habits) {
+      const hw = statsMap.get(h.id);
       const dates = allDates[h.id] ?? [];
-      const l = calculateLongestStreak(dates, h.schedule ?? ALL_DAYS_SCHEDULE);
+      const l = hw
+        ? hw.longestStreak
+        : calculateLongestStreak(dates, h.schedule ?? ALL_DAYS_SCHEDULE);
       if (l > rec) rec = l;
     }
     return rec;
-  }, [habits, allDates]);
+  }, [habits, statsMap, allDates]);
 
   return (
     <div className="flex flex-col gap-5">

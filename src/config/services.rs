@@ -5,3 +5,9 @@ pub struct Sentry {
     #[env("SENTRY_DSN")]
     pub dsn: Option<String>,
 }
+
+#[derive(Debug, Clone, Section)]
+pub struct Registration {
+    #[env("ALLOW_REGISTRATION", default = true)]
+    pub allowed: bool,
+}

@@ -1,1 +1,0 @@
-ALTER TABLE habits ADD COLUMN IF NOT EXISTS emoji text;

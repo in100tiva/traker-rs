@@ -11,7 +11,7 @@ import {
   CommandSeparator,
   CommandShortcut,
 } from "@/components/ui/command";
-import type { Habit } from "@/db/schema";
+import type { Habit } from "@/types/domain";
 
 interface Props {
   open: boolean;
@@ -21,11 +21,11 @@ interface Props {
   onOpenShortcuts: () => void;
   onToggleTheme: () => void;
   onToggleArchivedView: () => void;
-  onSelectHabit: (id: string) => void;
-  onArchive: (id: string, name: string) => void;
-  onUnarchive: (id: string) => void;
-  onPause: (id: string) => void;
-  onResume: (id: string) => void;
+  onSelectHabit: (id: number) => void;
+  onArchive: (id: number, name: string) => void;
+  onUnarchive: (id: number) => void;
+  onPause: (id: number) => void;
+  onResume: (id: number) => void;
   onExport: () => void;
   onImport: () => void;
   theme: "light" | "dark";
@@ -35,6 +35,7 @@ interface Props {
   onOpenAdmin?: () => void;
   onOpenProfile?: () => void;
   onOpenBjFogg?: () => void;
+  onLogout?: () => void;
 }
 
 export function CommandPalette({
@@ -59,6 +60,7 @@ export function CommandPalette({
   onOpenAdmin,
   onOpenProfile,
   onOpenBjFogg,
+  onLogout,
 }: Props) {
   useEffect(() => {
     function down(e: KeyboardEvent) {
@@ -154,6 +156,12 @@ export function CommandPalette({
             <HIcon name="upload" size={16} />
             Importar backup
           </CommandItem>
+          {onLogout && (
+            <CommandItem onSelect={run(onLogout)}>
+              <HIcon name="log-out" size={16} />
+              Sair da conta
+            </CommandItem>
+          )}
         </CommandGroup>
         {activeHabits.length > 0 && (
           <>

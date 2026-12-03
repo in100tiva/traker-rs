@@ -4,13 +4,13 @@ import { Capacitor } from "@capacitor/core";
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 import { HIcon } from "./icons/HIcon";
-import type { DbBundle } from "@/db/client";
 import { Button } from "@/components/ui/button";
-import { exportAll, importAll, type ExportPayload } from "@/db/queries";
+import { exportBackup, importBackup } from "@/api/client";
+import type { ExportPayload } from "@/types/domain";
 import { ImportPreviewDialog } from "./ImportPreviewDialog";
 
 interface Props {
-  bundle: DbBundle | null;
+  disabled?: boolean;
 }
 
 export interface ExportImportHandle {
@@ -19,7 +19,7 @@ export interface ExportImportHandle {
 }
 
 export const ExportImport = forwardRef<ExportImportHandle, Props>(
-  function ExportImport({ bundle }, ref) {
+  function ExportImport({ disabled = false }, ref) {
     const fileInput = useRef<HTMLInputElement>(null);
     const [previewPayload, setPreviewPayload] = useState<ExportPayload | null>(
       null,
@@ -27,9 +27,9 @@ export const ExportImport = forwardRef<ExportImportHandle, Props>(
     const [importing, setImporting] = useState(false);
 
     async function handleExport() {
-      if (!bundle) return;
+      if (disabled) return;
       try {
-        const payload = await exportAll(bundle.db);
+        const payload = await exportBackup();
         const json = JSON.stringify(payload, null, 2);
         const stamp = new Date().toISOString().replace(/[:.]/g, "-");
         const filename = `traker-backup-${stamp}.json`;
@@ -105,11 +105,12 @@ export const ExportImport = forwardRef<ExportImportHandle, Props>(
     }
 
     async function confirmImport() {
-      if (!bundle || !previewPayload) return;
+      if (disabled || !previewPayload) return;
       setImporting(true);
       try {
-        await importAll(bundle.db, previewPayload);
-        const habitCount = previewPayload.habits.length;
+        const res = await importBackup(previewPayload, "replace");
+        const habitCount =
+          res?.imported?.habits ?? previewPayload.habits.length;
         toast.success("Backup restaurado", {
           description: `${habitCount} ${habitCount === 1 ? "hábito" : "hábitos"} importado${habitCount === 1 ? "" : "s"}.`,
         });
@@ -134,7 +135,7 @@ export const ExportImport = forwardRef<ExportImportHandle, Props>(
           variant="ghost"
           size="icon"
           onClick={handleExport}
-          disabled={!bundle}
+          disabled={disabled}
           aria-label="Exportar backup"
         >
           <HIcon name="download" size={16} />
@@ -143,7 +144,7 @@ export const ExportImport = forwardRef<ExportImportHandle, Props>(
           variant="ghost"
           size="icon"
           onClick={() => fileInput.current?.click()}
-          disabled={!bundle}
+          disabled={disabled}
           aria-label="Importar backup"
         >
           <HIcon name="upload" size={16} />

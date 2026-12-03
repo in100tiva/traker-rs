@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { fromDateKey } from "@/lib/date";
+import { fromDateKey, todayKey } from "@/lib/date";
 import {
   Area,
   AreaChart,
@@ -11,37 +11,42 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { DbBundle } from "@/db/client";
-import { getStreakHistory } from "@/db/queries";
+import { getHabitInsights, subscribeInvalidation } from "@/api/client";
 
 interface Props {
-  bundle: DbBundle | null;
-  habitId: string | null;
+  habitId: number | null;
   color: string;
 }
 
-export function StreakTrendChart({ bundle, habitId, color }: Props) {
+export function StreakTrendChart({ habitId, color }: Props) {
   const [data, setData] = useState<{ label: string; streak: number }[]>([]);
 
   useEffect(() => {
-    if (!bundle || !habitId) {
+    if (habitId === null) {
       setData([]);
       return;
     }
     let cancelled = false;
-    getStreakHistory(bundle.db, habitId, 90).then((rows) => {
-      if (cancelled) return;
-      setData(
-        rows.map((r) => ({
-          label: format(fromDateKey(r.date), "dd/MM", { locale: ptBR }),
-          streak: r.streak,
-        })),
-      );
-    });
+    const load = () => {
+      getHabitInsights(habitId, todayKey())
+        .then((res) => {
+          if (cancelled) return;
+          setData(
+            (res.streakHistory ?? []).map((r) => ({
+              label: format(fromDateKey(r.date), "dd/MM", { locale: ptBR }),
+              streak: r.streak,
+            })),
+          );
+        })
+        .catch(() => {});
+    };
+    load();
+    const unsub = subscribeInvalidation(load);
     return () => {
       cancelled = true;
+      unsub();
     };
-  }, [bundle, habitId]);
+  }, [habitId]);
 
   if (data.length === 0 || data.every((d) => d.streak === 0)) {
     return (

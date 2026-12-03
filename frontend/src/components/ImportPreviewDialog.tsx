@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { ExportPayload } from "@/db/queries";
+import type { ExportPayload } from "@/types/domain";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -34,7 +34,9 @@ export function ImportPreviewDialog({
     if (!payload) return null;
     const habits = payload.habits ?? [];
     const completions = payload.completions ?? [];
-    const settings = payload.settings ?? [];
+    const settingsCount = Array.isArray(payload.settings)
+      ? payload.settings.length
+      : Object.keys(payload.settings ?? {}).length;
 
     const active = habits.filter((h) => !h.archivedAt && !h.pausedAt).length;
     const paused = habits.filter((h) => !h.archivedAt && h.pausedAt).length;
@@ -65,7 +67,7 @@ export function ImportPreviewDialog({
       totalHabits: habits.length,
       completions: completions.length,
       notes,
-      settings: settings.length,
+      settings: settingsCount,
       dateRange,
       exportedAt,
       version: payload.version,
@@ -140,7 +142,7 @@ export function ImportPreviewDialog({
               <HIcon name="alert" size={16} className="shrink-0" />
               <span>
                 Isso <strong>substituirá todos os dados atuais</strong> do
-                Traker neste navegador. A operação não pode ser desfeita (além
+                Traker na sua conta. A operação não pode ser desfeita (além
                 de importar outro backup).
               </span>
             </div>

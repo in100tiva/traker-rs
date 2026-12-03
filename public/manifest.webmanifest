@@ -1,7 +1,7 @@
 {
   "name": "Traker — Hábitos",
   "short_name": "Traker",
-  "description": "Tracker de hábitos local-first com streaks e heatmap.",
+  "description": "Tracker de hábitos com streaks, heatmap e gamificação.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0a0a0a",

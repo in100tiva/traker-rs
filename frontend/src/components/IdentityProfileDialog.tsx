@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import CountUp from "react-countup";
+import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -8,6 +9,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { HIcon } from "./icons/HIcon";
 import { LevelAvatar } from "./LevelAvatar";
 import { cn } from "@/lib/utils";
@@ -19,30 +24,27 @@ import {
   nextTitleForLevel,
   titleForLevel,
 } from "@/lib/gamification";
-import type { Habit } from "@/db/schema";
-import type { DbBundle } from "@/db/client";
-import { calculateCurrentStreak, calculateLongestStreak } from "@/lib/streak";
-import { ALL_DAYS_SCHEDULE } from "@/lib/schedule";
-import { todayKey } from "@/lib/date";
-import { getRecentXp } from "@/db/queries";
+import type { Habit, HabitWithStats, User, XpLog } from "@/types/domain";
+import { getGamification, updateProfile } from "@/api/client";
+import { getUserTimezone } from "@/lib/timezone";
 
 /**
  * IdentityProfileDialog — reinforces who the user is becoming, not just
  * what they do. Avatar evolves with level, identity title is shown big,
  * and the user sees a "you 30 days ago vs you today" visual contrast.
  *
- * Identity sentences pull from the user's most-streaked active habit:
- *  > Você é uma pessoa que medita há 47 dias.
- *
- * Opens via click on the LevelBadge in the topbar.
+ * Opens via click on the LevelBadge in the topbar or user tile in sidebar.
  */
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  bundle: DbBundle | null;
+  user: User | null;
   habits: Habit[];
+  habitsWithStats?: HabitWithStats[];
   totalXp: number;
+  recentXp?: XpLog[];
+  onLogout?: () => void;
 }
 
 interface HabitStreak {
@@ -52,7 +54,7 @@ interface HabitStreak {
 }
 
 interface DropEntry {
-  id: string;
+  id: number;
   amount: number;
   createdAt: Date | string;
   rarity: "common" | "rare" | "epic" | "unknown";
@@ -75,51 +77,51 @@ const DROP_LABEL: Record<DropEntry["rarity"], string> = {
 export function IdentityProfileDialog({
   open,
   onOpenChange,
-  bundle,
+  user,
   habits,
+  habitsWithStats,
   totalXp,
+  recentXp,
+  onLogout,
 }: Props) {
   const info = levelFromXp(totalXp);
   const avatar = avatarForLevel(info.level);
   const title = titleForLevel(info.level);
 
-  // Compute streaks per habit when the dialog opens
-  const [streaks, setStreaks] = useState<HabitStreak[]>([]);
   const [drops, setDrops] = useState<DropEntry[]>([]);
+  const [name, setName] = useState(user?.name ?? "");
+  const [username, setUsername] = useState(user?.username ?? "");
+  const [isPublicProfile, setIsPublicProfile] = useState(
+    Boolean(user?.isPublicProfile),
+  );
+  const [savingProfile, setSavingProfile] = useState(false);
+
   useEffect(() => {
-    if (!open || !bundle || habits.length === 0) return;
-    let cancelled = false;
-    (async () => {
-      const today = todayKey();
-      const out: HabitStreak[] = [];
-      for (const h of habits.filter((x) => !x.archivedAt)) {
-        const { rows } = await bundle.pg.query<{ date: string }>(
-          `SELECT date::text AS date FROM completions
-             WHERE habit_id = $1 ORDER BY date ASC LIMIT 2000`,
-          [h.id],
-        );
-        const dates = rows.map((r) => r.date);
-        const sch = h.schedule ?? ALL_DAYS_SCHEDULE;
-        out.push({
-          habit: h,
-          current: calculateCurrentStreak(dates, today, sch),
-          longest: calculateLongestStreak(dates, sch),
-        });
-      }
-      if (!cancelled) setStreaks(out);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [open, bundle, habits]);
+    if (!open) return;
+    setName(user?.name ?? "");
+    setUsername(user?.username ?? "");
+    setIsPublicProfile(Boolean(user?.isPublicProfile));
+  }, [open, user]);
+
+  const streaks = useMemo<HabitStreak[]>(() => {
+    const active = habits.filter((x) => !x.archivedAt);
+    const statsMap = new Map<number, HabitWithStats>();
+    for (const hw of habitsWithStats ?? []) statsMap.set(hw.id, hw);
+    return active.map((h) => {
+      const hw = statsMap.get(h.id);
+      return {
+        habit: h,
+        current: hw?.currentStreak ?? 0,
+        longest: hw?.longestStreak ?? 0,
+      };
+    });
+  }, [habits, habitsWithStats]);
 
   // Load drop history (variable rewards) when dialog opens
   useEffect(() => {
-    if (!open || !bundle) return;
-    let cancelled = false;
-    (async () => {
-      const rows = await getRecentXp(bundle.db, 100);
-      const dropRows = rows
+    if (!open) return;
+    const mapDrops = (rows: XpLog[]): DropEntry[] =>
+      rows
         .filter((r) => r.kind === "drop")
         .map<DropEntry>((r) => {
           const p = r.payload as { rarity?: string } | null;
@@ -134,12 +136,43 @@ export function IdentityProfileDialog({
             rarity,
           };
         });
-      if (!cancelled) setDrops(dropRows);
-    })();
+
+    if (recentXp && recentXp.length > 0) {
+      setDrops(mapDrops(recentXp));
+      return;
+    }
+
+    let cancelled = false;
+    getGamification()
+      .then((res) => {
+        if (!cancelled) setDrops(mapDrops(res.recentXp ?? []));
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [open, bundle]);
+  }, [open, recentXp]);
+
+  async function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    setSavingProfile(true);
+    try {
+      await updateProfile({
+        name: name.trim(),
+        username: username.trim() || null,
+        timezone: user?.timezone || getUserTimezone(),
+        isPublicProfile,
+      });
+      toast.success("Perfil atualizado");
+    } catch (err) {
+      toast.error("Falha ao atualizar perfil", {
+        description: (err as Error).message,
+      });
+    } finally {
+      setSavingProfile(false);
+    }
+  }
 
   // Pick the best streak for the identity sentence
   const champion = useMemo(() => {
@@ -379,6 +412,86 @@ export function IdentityProfileDialog({
             <HIcon name="flame" size={12} className="mr-1 inline-block" />
             Você acumulou {totalChecks} dias dentro de sequências.
           </div>
+        )}
+
+        {/* Conta e sessão */}
+        {user && (
+          <form
+            onSubmit={handleSaveProfile}
+            className="space-y-3 border-t border-border pt-4"
+          >
+            <div className="flex items-center justify-between">
+              <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-mute">
+                Sua conta
+              </div>
+              <span className="font-mono text-[10px] text-ink-dim">
+                {user.email}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="profile-name" className="text-[11px]">
+                  Nome
+                </Label>
+                <Input
+                  id="profile-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="profile-username" className="text-[11px]">
+                  Usuário
+                </Label>
+                <Input
+                  id="profile-username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="seu-usuario"
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-between rounded-md border border-border bg-bg px-3 py-2">
+              <Label
+                htmlFor="profile-public"
+                className="cursor-pointer text-[12px] font-normal text-ink-dim"
+              >
+                Perfil público (/u/{username || user.username || "..."})
+              </Label>
+              <Switch
+                id="profile-public"
+                checked={isPublicProfile}
+                onCheckedChange={setIsPublicProfile}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              {onLogout && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-danger hover:bg-danger/10 hover:text-danger"
+                  onClick={() => {
+                    onOpenChange(false);
+                    onLogout();
+                  }}
+                >
+                  <HIcon name="log-out" size={14} />
+                  Sair
+                </Button>
+              )}
+              <Button
+                type="submit"
+                variant="secondary"
+                size="sm"
+                className="ml-auto"
+                disabled={savingProfile || !name.trim()}
+              >
+                {savingProfile ? "Salvando…" : "Salvar perfil"}
+              </Button>
+            </div>
+          </form>
         )}
       </DialogContent>
     </Dialog>

@@ -1,9 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import type { Habit } from "@/db/schema";
-import type { DbBundle } from "@/db/client";
-import type { CompletionRecord, WeeklyCount } from "@/db/queries";
+import type { CompletionRecord, Habit, WeeklyCount } from "@/types/domain";
 import { Button } from "@/components/ui/button";
 import { StatCard } from "./StatCard";
 import { WeekStrip } from "./WeekStrip";
@@ -20,7 +18,7 @@ import {
 } from "@/lib/streak";
 import { checkAndCelebrateMilestone } from "@/lib/milestones";
 import { haptics } from "@/lib/haptics";
-import { todayKey, type DateKey } from "@/lib/date";
+import { parseDateValue, todayKey, type DateKey } from "@/lib/date";
 import {
   ALL_DAYS_SCHEDULE,
   isScheduledOn,
@@ -29,8 +27,6 @@ import {
 import { cn } from "@/lib/utils";
 
 interface Props {
-  /** Kept for symmetry with caller — unused internally. */
-  bundle?: DbBundle | null;
   habit: Habit;
   completions: CompletionRecord[];
   weekly: WeeklyCount[];
@@ -47,7 +43,6 @@ interface Props {
 }
 
 export function HabitDetail({
-  bundle: _bundle,
   habit,
   completions,
   weekly,
@@ -115,13 +110,13 @@ export function HabitDetail({
         <div className="flex items-center gap-2 rounded-md border border-dashed border-border bg-surface-2 px-3 py-2 font-mono text-[11px] text-ink-dim">
           <HIcon name="archive" size={14} />
           Arquivado em{" "}
-          {format(habit.archivedAt!, "dd/MM/yyyy", { locale: ptBR })}
+          {format(parseDateValue(habit.archivedAt!), "dd/MM/yyyy", { locale: ptBR })}
         </div>
       )}
       {isPaused && !isArchived && (
         <div className="flex items-center gap-2 rounded-md border border-dashed border-border bg-surface-2 px-3 py-2 font-mono text-[11px] text-ink-dim">
           <HIcon name="pause" size={14} />
-          Pausado em {format(habit.pausedAt!, "dd/MM/yyyy", { locale: ptBR })}
+          Pausado em {format(parseDateValue(habit.pausedAt!), "dd/MM/yyyy", { locale: ptBR })}
         </div>
       )}
       {!isArchived && !isPaused && !scheduledToday && (

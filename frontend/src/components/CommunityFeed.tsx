@@ -15,14 +15,13 @@ import {
   type CommunityPost,
   type ReactionKind,
 } from "@/lib/community";
-import type { Habit } from "@/db/schema";
-import type { DbBundle } from "@/db/client";
-import { listEvents, getSetting, setSetting } from "@/db/queries";
+import type { Habit } from "@/types/domain";
+import { getSettings, listEvents, updateSetting } from "@/api/client";
+import { readSettingFromMap } from "@/lib/aggregations";
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  bundle: DbBundle | null;
   habits: Habit[];
 }
 
@@ -46,7 +45,6 @@ const REACTION_KEY = "community.reactions";
 export function CommunityFeed({
   open,
   onOpenChange,
-  bundle,
   habits,
 }: Props) {
   const [posts, setPosts] = useState<CommunityPost[]>([]);
@@ -56,32 +54,41 @@ export function CommunityFeed({
   );
 
   useEffect(() => {
-    if (!open || !bundle) return;
+    if (!open) return;
     let cancelled = false;
     (async () => {
-      const events = await listEvents(bundle.db, 1000);
-      const persistedReactions =
-        (await getSetting<Record<string, ReactionKind>>(
-          bundle.db,
-          REACTION_KEY,
-        )) ?? {};
-      if (cancelled) return;
-      setMyReactions(persistedReactions);
-      setPosts(
-        buildFeed({
-          habits,
-          events: events.map((e) => ({
-            type: e.type,
-            payload: e.payload,
-            createdAt: e.createdAt,
-          })),
-        }),
-      );
+      try {
+        const [events, settingsMap] = await Promise.all([
+          listEvents(1000),
+          getSettings(),
+        ]);
+        const persistedReactions =
+          readSettingFromMap<Record<string, ReactionKind>>(
+            settingsMap,
+            REACTION_KEY,
+          ) ?? {};
+        if (cancelled) return;
+        setMyReactions(persistedReactions);
+        setPosts(
+          buildFeed({
+            habits,
+            events: events.map((e) => ({
+              type: e.type,
+              payload: e.payload,
+              createdAt: e.createdAt,
+            })),
+          }),
+        );
+      } catch {
+        if (!cancelled) {
+          setPosts(buildFeed({ habits, events: [] }));
+        }
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [open, bundle, habits]);
+  }, [open, habits]);
 
   const myStats = useMemo(() => {
     const own = posts.filter((p) => p.authorTag === "self").length;
@@ -90,7 +97,6 @@ export function CommunityFeed({
   }, [posts, myReactions]);
 
   async function react(postId: string, kind: ReactionKind) {
-    if (!bundle) return;
     const next = { ...myReactions };
     if (next[postId] === kind) {
       delete next[postId];
@@ -98,7 +104,7 @@ export function CommunityFeed({
       next[postId] = kind;
     }
     setMyReactions(next);
-    await setSetting(bundle.db, REACTION_KEY, next);
+    await updateSetting(REACTION_KEY, next, { silent: true }).catch(() => {});
   }
 
   return (
