@@ -264,3 +264,16 @@ export interface ImportResult {
     freezes?: number;
   };
 }
+
+export interface ApiToken {
+  id: number;
+  name: string;
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+export interface CreateApiTokenResponse {
+  token: ApiToken;
+  plainTextToken: string;
+}

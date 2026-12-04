@@ -62,9 +62,25 @@ pub struct StoreFreezeInput {
     pub reason: Option<String>,
 }
 
-enum ChangeMode {
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckInOutcome {
+    pub completed: bool,
+    pub count: i32,
+    pub xp_delta: i32,
+    pub completion: Option<CompletionDto>,
+    pub current_streak: i32,
+    pub longest_streak: i32,
+    pub newly_reached_milestone: Option<i32>,
+}
+
+pub enum CompletionMutation {
     Toggle,
     Increment(i32),
+    CheckIn {
+        explicit_count: Option<i32>,
+        note: Option<String>,
+    },
 }
 
 pub async fn index(
@@ -104,7 +120,8 @@ pub async fn toggle(
 ) -> laravel::Result<Json<Value>> {
     user.authorize(HabitPolicy::update, &habit).await?;
     let date = parse_date_field(&form.date, "date")?;
-    apply_completion_change(&user, &habit, date, ChangeMode::Toggle).await
+    let outcome = mutate_completion(&user, &habit, date, CompletionMutation::Toggle).await?;
+    Ok(Json(serde_json::to_value(outcome)?))
 }
 
 pub async fn increment(
@@ -115,7 +132,8 @@ pub async fn increment(
     user.authorize(HabitPolicy::update, &habit).await?;
     let date = parse_date_field(&form.date, "date")?;
     let delta = form.delta.unwrap_or(1);
-    apply_completion_change(&user, &habit, date, ChangeMode::Increment(delta)).await
+    let outcome = mutate_completion(&user, &habit, date, CompletionMutation::Increment(delta)).await?;
+    Ok(Json(serde_json::to_value(outcome)?))
 }
 
 pub async fn set_note(
@@ -241,12 +259,12 @@ pub async fn store_freeze(
     })))
 }
 
-async fn apply_completion_change(
+pub async fn mutate_completion(
     user: &User,
     habit: &Habit,
     date: Date,
-    mode: ChangeMode,
-) -> laravel::Result<Json<Value>> {
+    mode: CompletionMutation,
+) -> laravel::Result<CheckInOutcome> {
     let date_str = date.to_string();
     let ref_today = user_today(user).max(date);
 
@@ -273,42 +291,57 @@ async fn apply_completion_change(
             before_idx.rule.paused_at,
         );
 
-        let new_count = match mode {
-            ChangeMode::Toggle => {
-                if was_completed {
-                    0
-                } else {
-                    1
-                }
+        let (new_count, next_note_override, is_increment_like) = match mode {
+            CompletionMutation::Toggle => (if was_completed { 0 } else { 1 }, None, false),
+            CompletionMutation::Increment(delta) => ((prev_count + delta).max(0), None, true),
+            CompletionMutation::CheckIn { explicit_count, note } => {
+                let count = match explicit_count {
+                    Some(c) => c.max(0),
+                    None => prev_count.max(1),
+                };
+                let normalized_note = note.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty());
+                let changed_count = count != prev_count;
+                (count, normalized_note.map(Some), changed_count)
             }
-            ChangeMode::Increment(delta) => (prev_count + delta).max(0),
         };
 
         let result_completion: Option<Completion> = match existing_idx {
             Some(idx) => {
                 let mut row = completions.remove(idx);
-                if new_count == 0 && row.note.as_deref().is_none_or(|n| n.trim().is_empty()) {
+                let final_note = match next_note_override {
+                    Some(n) => n,
+                    None => row.note.clone(),
+                };
+                if new_count == 0 && final_note.as_deref().is_none_or(|n| n.trim().is_empty()) {
                     row.delete().await?;
                     None
                 } else {
-                    update!(row { count: new_count }).await?;
+                    update!(row {
+                        count: new_count,
+                        note: final_note,
+                    })
+                    .await?;
                     completions.push(row.clone());
                     Some(row)
                 }
             }
-            None if new_count > 0 => {
-                let row = create!(Completion {
-                    habit_id: habit.id,
-                    user_id: user.id,
-                    date: &date_str,
-                    count: new_count,
-                    note: None::<String>,
-                })
-                .await?;
-                completions.push(row.clone());
-                Some(row)
+            None => {
+                let final_note = next_note_override.flatten();
+                if new_count > 0 || final_note.is_some() {
+                    let row = create!(Completion {
+                        habit_id: habit.id,
+                        user_id: user.id,
+                        date: &date_str,
+                        count: new_count,
+                        note: final_note,
+                    })
+                    .await?;
+                    completions.push(row.clone());
+                    Some(row)
+                } else {
+                    None
+                }
             }
-            None => None,
         };
 
         let completed = new_count > 0;
@@ -445,7 +478,7 @@ async fn apply_completion_change(
             }
         }
 
-        if completed != was_completed || matches!(mode, ChangeMode::Increment(_)) {
+        if completed != was_completed || is_increment_like {
             let event_type = if completed { "habit_check" } else { "habit_uncheck" };
             let _ = create!(Event {
                 user_id: user.id,
@@ -462,15 +495,15 @@ async fn apply_completion_change(
             .await?;
         }
 
-        Ok(Json(json!({
-            "completed": completed,
-            "count": new_count,
-            "xpDelta": xp_delta,
-            "completion": result_completion.as_ref().map(CompletionDto::from),
-            "currentStreak": current_streak,
-            "longestStreak": longest_streak,
-            "newlyReachedMilestone": newly_reached_milestone,
-        })))
+        Ok(CheckInOutcome {
+            completed,
+            count: new_count,
+            xp_delta,
+            completion: result_completion.as_ref().map(CompletionDto::from),
+            current_streak,
+            longest_streak,
+            newly_reached_milestone,
+        })
     })
     .await
 }

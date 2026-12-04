@@ -1,3 +1,4 @@
+pub mod api_v1;
 pub mod auth;
 pub mod backup;
 pub mod completions;
@@ -6,5 +7,7 @@ pub mod dto;
 pub mod gamification;
 pub mod habits;
 pub mod health;
+pub mod public_svg;
 pub mod settings;
 pub mod spa;
+pub mod tokens;

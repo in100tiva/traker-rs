@@ -5,6 +5,10 @@ export interface AppSettings {
   retroactiveLimitDays: number; // 0 = unlimited
   onboardingDone: boolean;
   defaultView: "today" | "habit";
+  autoFreezeEnabled?: boolean;
+  emailRemindersEnabled?: boolean;
+  webhookUrl?: string;
+  reminderTime?: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -12,6 +16,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   retroactiveLimitDays: 0,
   onboardingDone: false,
   defaultView: "today",
+  autoFreezeEnabled: false,
+  emailRemindersEnabled: false,
+  webhookUrl: "",
+  reminderTime: "20:00",
 };
 
 export const SETTINGS_KEY = "app";

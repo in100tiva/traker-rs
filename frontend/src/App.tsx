@@ -932,6 +932,8 @@ export default function App() {
           habitsWithStats={dashboardHabits}
           totalXp={heroXpTotal}
           recentXp={dashboard?.recentXp}
+          settings={settings}
+          onUpdateSettings={updateSettings}
           onLogout={handleLogout}
         />
 

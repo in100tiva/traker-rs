@@ -96,6 +96,7 @@ export function HabitForm({
   const [targetPerDay, setTargetPerDay] = useState<number | "">("");
   const [unit, setUnit] = useState("");
   const [isNegative, setIsNegative] = useState(false);
+  const [isPublic, setIsPublic] = useState(false);
   const [tag, setTag] = useState("");
   const [goalMode, setGoalMode] = useState<GoalMode>("flexible");
   const [schedule, setSchedule] = useState<number>(ALL_DAYS_SCHEDULE);
@@ -112,6 +113,7 @@ export function HabitForm({
       setTargetPerDay(editing.targetPerDay ?? "");
       setUnit(editing.unit ?? "");
       setIsNegative(editing.isNegative);
+      setIsPublic(Boolean(editing.isPublic));
       setTag(editing.tag ?? "");
       const sch = editing.schedule ?? ALL_DAYS_SCHEDULE;
       setSchedule(sch);
@@ -126,6 +128,7 @@ export function HabitForm({
       setTargetPerDay("");
       setUnit("");
       setIsNegative(false);
+      setIsPublic(false);
       setTag("");
       setSchedule(ALL_DAYS_SCHEDULE);
       setGoalMode("flexible");
@@ -177,6 +180,7 @@ export function HabitForm({
       targetPerDay: targetPerDay === "" ? null : Number(targetPerDay),
       unit: unit.trim() || null,
       isNegative,
+      isPublic,
       tag: tag.trim() || null,
       schedule: finalSchedule,
     };
@@ -306,6 +310,21 @@ export function HabitForm({
                   id="negative"
                   checked={isNegative}
                   onCheckedChange={setIsNegative}
+                />
+              </div>
+              <div className="flex items-center justify-between rounded-lg border p-3">
+                <div>
+                  <Label htmlFor="habit-public" className="text-sm font-medium">
+                    Hábito público (SVG)
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    Gera badge de streak incorporável quando seu perfil for público.
+                  </p>
+                </div>
+                <Switch
+                  id="habit-public"
+                  checked={isPublic}
+                  onCheckedChange={setIsPublic}
                 />
               </div>
             </TabsContent>

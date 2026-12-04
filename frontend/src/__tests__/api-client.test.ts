@@ -3,9 +3,12 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   apiRequest,
   buildApiUrl,
+  createApiToken,
   getXsrfToken,
   invalidateAll,
+  listApiTokens,
   reorderHabits,
+  revokeApiToken,
   subscribeInvalidation,
   toggleCompletion,
 } from "@/api/client";
@@ -101,5 +104,62 @@ describe("api/client", () => {
     unsub();
     invalidateAll();
     expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it("lists, creates, and revokes API tokens via /api/tokens", async () => {
+    document.cookie = "XSRF-TOKEN=tok; path=/";
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            tokens: [
+              {
+                id: 9,
+                name: "CLI",
+                lastUsedAt: null,
+                expiresAt: null,
+                createdAt: "2026-12-03T10:00:00Z",
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            token: {
+              id: 10,
+              name: "Raycast",
+              lastUsedAt: null,
+              expiresAt: null,
+              createdAt: "2026-12-03T10:05:00Z",
+            },
+            plainTextToken: "trk_secret_123",
+          }),
+          { status: 201, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+
+    const list = await listApiTokens();
+    expect(list).toHaveLength(1);
+    expect(list[0].name).toBe("CLI");
+
+    const created = await createApiToken({ name: "Raycast" });
+    expect(created.plainTextToken).toBe("trk_secret_123");
+
+    await revokeApiToken(10);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "/api/tokens/10",
+      expect.objectContaining({ method: "DELETE" }),
+    );
   });
 });

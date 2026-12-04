@@ -1,8 +1,13 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { toast } from "sonner";
 import type { CompletionRecord, Habit, WeeklyCount } from "@/types/domain";
+import { updateHabit } from "@/api/client";
+import { useAuthStore } from "@/store/useAuthStore";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { StatCard } from "./StatCard";
 import { WeekStrip } from "./WeekStrip";
 import { Heatmap } from "./Heatmap";
@@ -24,7 +29,7 @@ import {
   isScheduledOn,
   scheduleLabel,
 } from "@/lib/schedule";
-import { cn } from "@/lib/utils";
+import { cn, copyToClipboard, getPublicOrigin } from "@/lib/utils";
 
 interface Props {
   habit: Habit;
@@ -57,6 +62,9 @@ export function HabitDetail({
   onDelete,
   onEdit,
 }: Props) {
+  const user = useAuthStore((s) => s.user);
+  const [togglingPublic, setTogglingPublic] = useState(false);
+
   const today = todayKey();
   const completedDates = useMemo(
     () => completions.map((c) => c.date as DateKey),
@@ -88,6 +96,27 @@ export function HabitDetail({
   const isMobile = useMediaQuery("(max-width: 767px)");
   const isArchived = Boolean(habit.archivedAt);
   const isPaused = Boolean(habit.pausedAt);
+
+  const badgeMarkdown =
+    user?.isPublicProfile && habit.isPublic && user.username && habit.slug
+      ? `![Streak](${getPublicOrigin()}/u/${user.username}/habits/${habit.slug}.svg?theme=dark)`
+      : null;
+
+  async function handleTogglePublic(checked: boolean) {
+    setTogglingPublic(true);
+    try {
+      await updateHabit(habit.id, { isPublic: checked });
+      toast.success(
+        checked ? "Badge SVG ativado para este hábito" : "Hábito tornado privado",
+      );
+    } catch (err) {
+      toast.error("Falha ao atualizar visibilidade", {
+        description: (err as Error).message,
+      });
+    } finally {
+      setTogglingPublic(false);
+    }
+  }
 
   const categoryLabel = habit.tag ?? "Hábito";
   const subLabel =
@@ -273,6 +302,55 @@ export function HabitDetail({
         targetPerWeek={habit.targetPerWeek}
         color="rgb(var(--accent))"
       />
+
+      {/* Badge SVG público */}
+      {!isArchived && (
+        <div className="rounded-md border border-border bg-bg p-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <Label
+                htmlFor={`habit-public-${habit.id}`}
+                className="flex items-center gap-1.5 text-[13px] font-medium text-ink"
+              >
+                <HIcon name="globe" size={14} className="text-accent" />
+                Hábito público (SVG)
+              </Label>
+              <p className="mt-0.5 text-[11px] text-ink-dim">
+                {user?.isPublicProfile && user.username
+                  ? "Exibe badge de streak para incorporar em README."
+                  : "Ative seu perfil público e defina um usuário no Perfil para liberar a URL."}
+              </p>
+            </div>
+            <Switch
+              id={`habit-public-${habit.id}`}
+              checked={Boolean(habit.isPublic)}
+              disabled={togglingPublic}
+              onCheckedChange={handleTogglePublic}
+            />
+          </div>
+
+          {badgeMarkdown && (
+            <div className="mt-3 flex items-center gap-2 rounded-sm border border-border bg-surface p-2">
+              <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink-dim">
+                {badgeMarkdown}
+              </code>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={async () => {
+                  const ok = await copyToClipboard(badgeMarkdown);
+                  if (ok) toast.success("Markdown do badge copiado");
+                  else toast.error("Não foi possível copiar");
+                }}
+              >
+                <HIcon name="copy" size={13} />
+                Copiar Markdown
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Full heatmap */}
       <div>

@@ -1,8 +1,10 @@
 import type { DateKey } from "@/lib/date";
 import { useAuthStore } from "@/store/useAuthStore";
 import type {
+  ApiToken,
   AuthMeResponse,
   Completion,
+  CreateApiTokenResponse,
   DashboardResponse,
   ExportPayload,
   Freeze,
@@ -546,4 +548,29 @@ export async function importBackup(
   });
   invalidateAll();
   return res;
+}
+
+// ---------------------------------------------------------------------------
+// Personal Access Tokens (/api/tokens)
+// ---------------------------------------------------------------------------
+
+export async function listApiTokens(): Promise<ApiToken[]> {
+  const res = await apiRequest<{ tokens: ApiToken[] }>("/api/tokens");
+  return res.tokens ?? [];
+}
+
+export async function createApiToken(payload: {
+  name: string;
+  expiresAt?: string | null;
+}): Promise<CreateApiTokenResponse> {
+  return apiRequest<CreateApiTokenResponse>("/api/tokens", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export async function revokeApiToken(tokenId: number): Promise<void> {
+  await apiRequest<{ ok: boolean }>(`/api/tokens/${tokenId}`, {
+    method: "DELETE",
+  });
 }

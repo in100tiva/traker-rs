@@ -16,14 +16,17 @@ import {
   CheckmarkCircle01Icon,
   CommandIcon,
   CompassIcon,
+  Copy01Icon,
   Delete02Icon,
   Download01Icon,
   DragDropVerticalIcon,
   DropletIcon,
   Fire03Icon,
+  Globe02Icon,
   Home01Icon,
   Idea01Icon,
   Image01Icon,
+  Key01Icon,
   KeyboardIcon,
   LaptopIcon,
   Logout01Icon,
@@ -110,7 +113,10 @@ export type IconName =
   | "user"
   | "compass"
   | "alert"
-  | "log-out";
+  | "log-out"
+  | "copy"
+  | "key"
+  | "globe";
 
 const ICON_MAP: Record<IconName, typeof RunningShoesIcon> = {
   shoe: RunningShoesIcon,
@@ -163,6 +169,9 @@ const ICON_MAP: Record<IconName, typeof RunningShoesIcon> = {
   compass: CompassIcon,
   alert: AlertSquareIcon,
   "log-out": Logout01Icon,
+  copy: Copy01Icon,
+  key: Key01Icon,
+  globe: Globe02Icon,
 };
 
 interface Props {

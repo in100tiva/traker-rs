@@ -1,7 +1,7 @@
 use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, backup, completions, dashboard, gamification, habits, settings, spa};
+use crate::http::handlers::{auth, backup, completions, dashboard, gamification, habits, settings, spa, tokens};
 
 pub fn routes(route: &mut Router) {
     route.get("/", spa::show);
@@ -47,6 +47,10 @@ pub fn routes(route: &mut Router) {
 
             route.get("/backup/export", backup::export);
             route.post("/backup/import", backup::import);
+
+            route.get("/tokens", tokens::index);
+            route.post("/tokens", tokens::store);
+            route.delete("/tokens/{api_token}", tokens::destroy);
         });
     });
 
