@@ -1,0 +1,80 @@
+name: 🐞 Bug Report
+description: Report an unexpected behavior or regression in Traker
+title: '[Bug]: '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Clear context helps us fix issues faster.
+
+        > ⚠️ **Never** paste `APP_KEY`, PAT tokens (`trk_...`), database passwords, or private webhook URLs.
+        > For security vulnerabilities, use the private channel in [SECURITY.md](https://github.com/in100tiva/traker-rs/blob/main/SECURITY.md).
+
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched open issues and didn't find the same problem
+          required: true
+        - label: I stripped secrets, tokens (`trk_...`), and private domains from logs and screenshots
+          required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Backend & API (/api/*, /api/v1/*)
+        - Domain rules (streaks, schedule bitmask, freeze, XP)
+        - Frontend SPA (React UI)
+        - Public SVG badges (/u/{username}/*.svg)
+        - Scheduler, Queues & Reminders
+        - Docker, Compose or deployment
+        - Database & Migrations (SQLite / PostgreSQL)
+        - Documentation
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: v0.1.0 or ca6218d
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, deployment method (Docker Compose, binary, cais), and database (SQLite or PostgreSQL)
+      placeholder: Ubuntu 24.04, Docker Compose, SQLite
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start the app via ...
+        2. Send request / click ...
+        3. Observe error ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error output
+      description: Server or browser console output without secrets.
+      render: shell

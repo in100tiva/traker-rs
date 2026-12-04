@@ -1,0 +1,99 @@
+services:
+  traker:
+    build: .
+    ports:
+      - "${TRAKER_PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_NAME: ${APP_NAME:-Traker}
+      APP_ENV: ${APP_ENV:-production}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      APP_URL: ${APP_URL:-http://localhost:8000}
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 8000
+      DB_CONNECTION: ${DB_CONNECTION:-sqlite}
+      SESSION_DRIVER: ${SESSION_DRIVER:-database}
+      CACHE_STORE: ${CACHE_STORE:-database}
+      QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
+      MAIL_MAILER: ${MAIL_MAILER:-log}
+    volumes:
+      - traker_data:/app/storage/app
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+
+  # Descomente para processar jobs em segundo plano (lembretes por e-mail/webhook, auto-freeze)
+  # traker-worker:
+  #   build: .
+  #   command: ["queue:work"]
+  #   env_file:
+  #     - path: .env
+  #       required: false
+  #   environment:
+  #     APP_NAME: ${APP_NAME:-Traker}
+  #     APP_ENV: ${APP_ENV:-production}
+  #     APP_DEBUG: ${APP_DEBUG:-false}
+  #     APP_URL: ${APP_URL:-http://localhost:8000}
+  #     DB_CONNECTION: ${DB_CONNECTION:-sqlite}
+  #     SESSION_DRIVER: ${SESSION_DRIVER:-database}
+  #     CACHE_STORE: ${CACHE_STORE:-database}
+  #     QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
+  #     MAIL_MAILER: ${MAIL_MAILER:-log}
+  #   volumes:
+  #     - traker_data:/app/storage/app
+  #   depends_on:
+  #     traker:
+  #       condition: service_healthy
+  #   restart: unless-stopped
+
+  # Descomente para executar o scheduler do Laravel Rust (auto-freeze e lembretes periódicos)
+  # traker-scheduler:
+  #   build: .
+  #   command: ["schedule:work"]
+  #   env_file:
+  #     - path: .env
+  #       required: false
+  #   environment:
+  #     APP_NAME: ${APP_NAME:-Traker}
+  #     APP_ENV: ${APP_ENV:-production}
+  #     APP_DEBUG: ${APP_DEBUG:-false}
+  #     APP_URL: ${APP_URL:-http://localhost:8000}
+  #     DB_CONNECTION: ${DB_CONNECTION:-sqlite}
+  #     SESSION_DRIVER: ${SESSION_DRIVER:-database}
+  #     CACHE_STORE: ${CACHE_STORE:-database}
+  #     QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
+  #     MAIL_MAILER: ${MAIL_MAILER:-log}
+  #   volumes:
+  #     - traker_data:/app/storage/app
+  #   depends_on:
+  #     traker:
+  #       condition: service_healthy
+  #   restart: unless-stopped
+
+  # Descomente para usar PostgreSQL em vez do SQLite zero-config
+  # (configure também DB_CONNECTION=postgres e DATABASE_URL=postgres://traker:traker@postgres:5432/traker nos serviços acima)
+  # postgres:
+  #   image: postgres:16-alpine
+  #   environment:
+  #     POSTGRES_USER: ${POSTGRES_USER:-traker}
+  #     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-traker}
+  #     POSTGRES_DB: ${POSTGRES_DB:-traker}
+  #   volumes:
+  #     - postgres_data:/var/lib/postgresql/data
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-traker} -d ${POSTGRES_DB:-traker}"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
+  #   restart: unless-stopped
+
+volumes:
+  traker_data:
+  # postgres_data:
